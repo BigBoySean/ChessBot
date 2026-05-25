@@ -776,18 +776,26 @@ textarea.input {
   color: var(--text-muted);
 }
 
-/* Review board arrows — color only; sizing/opacity from arrowStyle.ts. */
+/* Review board arrows — color only; sizing/opacity from arrowStyle.ts.
+ * The line is stroked; the head polygon is FILLED ONLY. Never put `stroke` on the
+ * polygon: with no stroke-width SVG defaults to 1 user unit (= a whole square),
+ * which balloons the arrowhead. */
 .ov-review-arrow line {
   stroke-linecap: round;
 }
-.ov-review-best line,
-.ov-review-best polygon {
+.ov-review-arrow polygon {
+  stroke: none;
+}
+.ov-review-best line {
   stroke: var(--good, #6fbf73);
+}
+.ov-review-best polygon {
   fill: var(--good, #6fbf73);
 }
-.ov-review-played line,
-.ov-review-played polygon {
+.ov-review-played line {
   stroke: var(--accent, #4a90d9);
+}
+.ov-review-played polygon {
   fill: var(--accent, #4a90d9);
 }
 

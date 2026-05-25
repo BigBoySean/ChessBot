@@ -438,8 +438,8 @@ A Chess.com-inspired (not copied) narrated walkthrough, layered over the same St
 review engine (no changes to `reviewEngine`/`classifyMove`/`cpToWinrate`).
 
 - **Numeric score** (`moveScore.ts`, pure + tested): `10·(1 − cpLoss/1000)²`, capped at
-  1000 cp; book/only_move/best → 10, missed_mate → 0. The spec's literal `pow(loss, 0.5)`
-  one-liner was a typo — √ drops _fastest_ near 0 (50 cp → 7.8), contradicting its own
+  1000 cp; book/only*move/best → 10, missed_mate → 0. The spec's literal `pow(loss, 0.5)`
+  one-liner was a typo — √ drops \_fastest* near 0 (50 cp → 7.8), contradicting its own
   "almost best" comment + example table; the (1−x)² curve matches the table (50→9, 100→8,
   200→6.4, 500→2.5, 1000→0). Shown _alongside_ the classification label, not instead of it.
 - **State machine** in `reviewStore` (`walk`: idle→playing→paused→done + a loading
@@ -458,10 +458,18 @@ review engine (no changes to `reviewEngine`/`classifyMove`/`cpToWinrate`).
 
 All three arrow types (review best/played, MCTS visit-weighted, right-click) read sizing
 from the `ARROW` constant — **edit it to retune arrows app-wide**. Colors stay theme-driven
-in CSS; only width/opacity/head geometry live in `arrowStyle.ts`. Slimmed in 5.5: line
-`0.16 → 0.10`, arrowhead `0.34/0.20 → 0.20/0.12`, opacity `0.85 → 0.72`; MCTS keeps its
-thickness _ratio_ (`base + weight·scale`, both scaled down). `geometry.ts` reads the head
-size; `Board.tsx`/`ReviewBoard.tsx` apply width+opacity inline from `ARROW`.
+in CSS; only width/opacity/head geometry live in `arrowStyle.ts`. Final slim values: line
+width `0.05`, arrowhead `0.18` long × `0.20` wide (`headHalf 0.10`), opacity `0.72`; MCTS
+keeps its thickness _ratio_ (`base + weight·scale`, thickest ≈ 1.5× the fixed width).
+`geometry.ts` reads the head size; `Board.tsx`/`ReviewBoard.tsx` apply width+opacity inline.
+
+**Gotcha that made arrowheads balloon to ~1.5 squares:** an arrowhead `<polygon>` must be
+**fill only**. The review CSS combined `.ov-review-best line, … polygon { stroke; fill }`,
+which put a `stroke` on the polygon — and with no `stroke-width`, SVG defaults to `1` user
+unit (= a whole square), so the tiny triangle got a one-square-wide outline. Fixed by giving
+the polygon `fill` only (the MCTS/right-click polygons were always fill-only, so they were
+fine). Verified by rendered screenshots (desktop + 380px mobile), not just attribute checks —
+attribute assertions missed it because the `stroke-width` _attribute_ was never the problem.
 
 ## Environment
 
