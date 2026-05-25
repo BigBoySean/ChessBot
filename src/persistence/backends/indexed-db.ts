@@ -5,7 +5,7 @@ import type { StorageBackend } from './types';
 const DB_NAME = 'chessbot';
 /** IndexedDB store-structure version (distinct from per-record schemaVersion).
  *  Bump when adding/removing object stores. */
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 /**
  * The ONLY module that touches IndexedDB. Object stores are keyed by record id.
@@ -19,8 +19,10 @@ export class IndexedDbBackend implements StorageBackend {
     if (!this.dbPromise) {
       this.dbPromise = openDB(DB_NAME, DB_VERSION, {
         upgrade(db, oldVersion) {
-          // v1: create all current stores. Future versions add cases here.
-          if (oldVersion < 1) {
+          // v1: create the original stores. v2: add the reviews store.
+          // Each createObjectStore is guarded, so a fresh DB (oldVersion 0) and an
+          // upgrade from v1 both converge on the full current set.
+          if (oldVersion < 2) {
             for (const name of Object.values(STORE)) {
               if (!db.objectStoreNames.contains(name)) {
                 db.createObjectStore(name, { keyPath: 'id' });

@@ -862,6 +862,16 @@ textarea.input {
 .review-error {
   margin: 0;
 }
+.review-stale {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text-muted);
+  background: var(--surface-2);
+  padding: 6px 10px;
+  border-radius: 8px;
+}
 .review-body {
   display: grid;
   grid-template-columns: minmax(280px, 1fr) minmax(300px, 1.1fr);

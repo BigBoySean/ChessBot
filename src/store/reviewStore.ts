@@ -3,12 +3,14 @@ import { Chess } from 'chess.js';
 import {
   getStockfish,
   reviewGame,
+  REVIEW_SCHEMA_VERSION,
   type EvalSample,
   type MoveAnnotation,
   type ReviewDeps,
   type ReviewResult,
 } from '@/analysis';
 import { getEngine } from '@/ml/bot/engineInstance';
+import { repositories } from '@/persistence';
 
 export type ReviewStatus = 'idle' | 'analyzing' | 'done' | 'error';
 export type EngineView = 'stockfish' | 'bot';
@@ -39,11 +41,16 @@ interface ReviewStore {
   includeBotView: boolean;
   progress: { done: number; total: number };
   error: string | null;
+  /** Loaded from cache but computed by an older engine/schema. */
+  stale: boolean;
+  /** True while the shown result came straight from the cache. */
+  fromCache: boolean;
 
   startReview: (
     pgn: string,
     opts?: { gameId?: string; includeBotView?: boolean; depthMode?: DepthMode },
   ) => void;
+  reanalyze: () => void;
   cancel: () => void;
   closeReview: () => void;
   gotoPly: (n: number) => void;
@@ -65,11 +72,25 @@ function positionsOf(pgn: string): string[] {
   return fens;
 }
 
+/** djb2 hash → cache key for games with no saved record id. */
+function hashPgn(pgn: string): string {
+  let h = 5381;
+  for (let i = 0; i < pgn.length; i++) h = ((h << 5) + h + pgn.charCodeAt(i)) | 0;
+  return `pgn:${(h >>> 0).toString(36)}`;
+}
+
 export const useReview = create<ReviewStore>()((set, get) => {
-  function run(pgn: string, gameId: string | null, depthMode: DepthMode, includeBotView: boolean) {
+  async function run(
+    pgn: string,
+    gameId: string | null,
+    depthMode: DepthMode,
+    includeBotView: boolean,
+    force = false,
+  ) {
     abortCtrl?.abort();
     abortCtrl = new AbortController();
     const positions = positionsOf(pgn);
+    const cacheKey = gameId ?? hashPgn(pgn);
     set({
       open: true,
       status: 'analyzing',
@@ -85,7 +106,33 @@ export const useReview = create<ReviewStore>()((set, get) => {
       includeBotView,
       progress: { done: 0, total: positions.length },
       error: null,
+      stale: false,
+      fromCache: false,
     });
+
+    // Cache: instant load if a stored review exists. Stale (older engine/schema)
+    // reviews still load, flagged so the UI can offer a re-analyze.
+    if (!force) {
+      try {
+        const cached = await repositories.reviews.get(cacheKey);
+        if (cached) {
+          const result = cached.review as ReviewResult;
+          const fresh =
+            cached.reviewSchemaVersion === REVIEW_SCHEMA_VERSION && cached.engine === ENGINE_ID;
+          set({
+            status: 'done',
+            result,
+            moves: result.moves,
+            evalSamples: result.evalSamples,
+            stale: !fresh,
+            fromCache: true,
+          });
+          return;
+        }
+      } catch {
+        // cache unavailable — fall through to a fresh analysis
+      }
+    }
 
     const { depth, timeMs } = DEPTH_PRESETS[depthMode];
     const sf = getStockfish();
@@ -114,6 +161,15 @@ export const useReview = create<ReviewStore>()((set, get) => {
     })
       .then((result) => {
         set({ status: 'done', result, moves: result.moves, evalSamples: result.evalSamples });
+        void repositories.reviews.upsert({
+          id: cacheKey,
+          updatedAt: 0,
+          schemaVersion: 0,
+          deviceId: '',
+          engine: ENGINE_ID,
+          reviewSchemaVersion: REVIEW_SCHEMA_VERSION,
+          review: result,
+        });
       })
       .catch((e: unknown) => {
         if (e instanceof DOMException && e.name === 'AbortError') return;
@@ -136,14 +192,21 @@ export const useReview = create<ReviewStore>()((set, get) => {
     includeBotView: false,
     progress: { done: 0, total: 0 },
     error: null,
+    stale: false,
+    fromCache: false,
 
     startReview: (pgn, opts = {}) =>
-      run(
+      void run(
         pgn,
         opts.gameId ?? null,
         opts.depthMode ?? get().depthMode,
         opts.includeBotView ?? false,
       ),
+
+    reanalyze: () => {
+      const { pgn, gameId, depthMode, includeBotView } = get();
+      if (pgn) void run(pgn, gameId, depthMode, includeBotView, true);
+    },
 
     cancel: () => {
       abortCtrl?.abort();
@@ -170,7 +233,7 @@ export const useReview = create<ReviewStore>()((set, get) => {
     },
     setDepthMode: (m) => {
       const { pgn, gameId, includeBotView } = get();
-      if (pgn) run(pgn, gameId, m, includeBotView);
+      if (pgn) void run(pgn, gameId, m, includeBotView, true);
       else set({ depthMode: m });
     },
   };

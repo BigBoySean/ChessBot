@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useGame } from '@/store/gameStore';
 import { useSettings } from '@/store/settingsStore';
 import { useProfile } from '@/store/profileStore';
+import { useReview } from '@/store/reviewStore';
 import { getEngine } from '@/ml/bot/engineInstance';
 import { repositories, newId, type GameRecord } from '@/persistence';
 
@@ -54,6 +55,15 @@ export function PersistenceController() {
         }
       }
       void useProfile.getState().refresh();
+
+      const settings = useSettings.getState();
+      if (settings.autoReview) {
+        useReview.getState().startReview(record.pgn, {
+          gameId: recordId,
+          includeBotView: settings.reviewBotView,
+          depthMode: settings.reviewDepth,
+        });
+      }
     })();
   }, [over, gameId]);
 

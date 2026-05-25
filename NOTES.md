@@ -417,6 +417,21 @@ multi-threaded lite build loads, depth-18 analysis is ~0.7 s, mate-in-2 → `mat
   panel (over `GameRepository`). Verified end-to-end in headless Firefox: reviewing scholar's
   mate flags `Nf6` as a blunder and the mate as best, with the eval graph rendered.
 
+### Caching, export & settings (5.4)
+
+- `ReviewRepository` (a new `reviews` object store; IndexedDB `DB_VERSION` bumped 1→2) caches
+  the full `ReviewResult` keyed by game id (or a PGN hash for unsaved games). On open the
+  store loads instantly from cache; results computed by an older `engine`/`reviewSchemaVersion`
+  load **flagged stale** with a "Re-analyze" banner. Reviews are device-local and recomputable,
+  so deliberately outside the sync contract. The stored record keeps `engine` +
+  `reviewSchemaVersion` at the top level so freshness checks don't deserialize the result.
+- `toAnnotatedPgn` (pure, tested) exports NAG-annotated PGN ($4/$2/$6 for blunder/mistake/
+  inaccuracy) with a `{ best: … [%cal …] }` comment+arrow; round-trips through any PGN reader.
+- Review settings (default depth, include-bot-view, auto-review) live in the settings store;
+  auto-review (opt-in, default off) fires from `PersistenceController` after a finished game is
+  saved. Verified in headless Firefox: the review persists to the `reviews` store (v2 upgrade
+  works) and the export button appears on completion.
+
 ## Environment
 
 Node is installed per-user under `~/.local` (no root on this machine) and exposed

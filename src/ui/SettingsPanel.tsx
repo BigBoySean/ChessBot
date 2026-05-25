@@ -14,6 +14,9 @@ export function SettingsPanel() {
   const showEvalBar = useSettings((s) => s.showEvalBar);
   const showBotArrows = useSettings((s) => s.showBotArrows);
   const personalizeBot = useSettings((s) => s.personalizeBot);
+  const reviewDepth = useSettings((s) => s.reviewDepth);
+  const reviewBotView = useSettings((s) => s.reviewBotView);
+  const autoReview = useSettings((s) => s.autoReview);
   const toggleCoordinates = useSettings((s) => s.toggleCoordinates);
   const toggleLegalMoves = useSettings((s) => s.toggleLegalMoves);
   const toggleAnimations = useSettings((s) => s.toggleAnimations);
@@ -21,6 +24,9 @@ export function SettingsPanel() {
   const toggleEvalBar = useSettings((s) => s.toggleEvalBar);
   const toggleBotArrows = useSettings((s) => s.toggleBotArrows);
   const togglePersonalize = useSettings((s) => s.togglePersonalize);
+  const setReviewDepth = useSettings((s) => s.setReviewDepth);
+  const toggleReviewBotView = useSettings((s) => s.toggleReviewBotView);
+  const toggleAutoReview = useSettings((s) => s.toggleAutoReview);
 
   return (
     <div className="panel">
@@ -66,6 +72,35 @@ export function SettingsPanel() {
       <Toggle label="Eval bar (vs bot)" checked={showEvalBar} onChange={toggleEvalBar} />
       <Toggle label="Bot move arrows" checked={showBotArrows} onChange={toggleBotArrows} />
       <Toggle label="Personalize bot to me" checked={personalizeBot} onChange={togglePersonalize} />
+
+      <div className="panel__title" style={{ marginTop: 14 }}>
+        Game review
+      </div>
+      <div className="field">
+        <label className="field__label">Default depth</label>
+        <div className="seg" role="group" aria-label="Default review depth">
+          <button
+            className="seg__btn"
+            data-on={reviewDepth === 'fast'}
+            onClick={() => setReviewDepth('fast')}
+          >
+            Fast
+          </button>
+          <button
+            className="seg__btn"
+            data-on={reviewDepth === 'deep'}
+            onClick={() => setReviewDepth('deep')}
+          >
+            Deep
+          </button>
+        </div>
+      </div>
+      <Toggle
+        label="Include bot view in review"
+        checked={reviewBotView}
+        onChange={toggleReviewBotView}
+      />
+      <Toggle label="Auto-review finished games" checked={autoReview} onChange={toggleAutoReview} />
     </div>
   );
 }

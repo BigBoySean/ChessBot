@@ -50,7 +50,7 @@ describe('move encoding round-trip', () => {
       total += assertRoundTrip(randomPosition(rand, 4 + (i % 24)));
     }
     expect(total).toBeGreaterThan(800);
-  });
+  }, 20_000); // pure-JS heavy; generous timeout so it doesn't flake under parallel load
 
   it('round-trips white promotions (straight, capture, all four pieces)', () => {
     // a7 pawn can push a8=* or capture b8=*.

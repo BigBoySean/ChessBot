@@ -1,12 +1,16 @@
 import { useEffect, useMemo } from 'react';
 import type { Square } from '@/game/types';
+import { toAnnotatedPgn } from '@/analysis';
 import { useReview } from '@/store/reviewStore';
+import { useUi } from '@/store/uiStore';
+import { downloadText } from '@/lib/clipboard';
 import { ReviewBoard, type ReviewArrow } from '@/board/ReviewBoard';
 import { EvalGraph } from './EvalGraph';
 import { MoveAnnotationList } from './MoveAnnotationList';
 import { ReviewControls } from './ReviewControls';
 import { CLASSIFICATION_META } from './reviewClassification';
 import { Button } from './Button';
+import { Icon } from './icons';
 
 const SUMMARY_ORDER = ['blunder', 'mistake', 'inaccuracy', 'best'] as const;
 
@@ -21,10 +25,20 @@ export function GameReview() {
   const view = useReview((s) => s.view);
   const progress = useReview((s) => s.progress);
   const error = useReview((s) => s.error);
+  const stale = useReview((s) => s.stale);
+  const status_done = useReview((s) => s.status === 'done');
   const gotoPly = useReview((s) => s.gotoPly);
   const step = useReview((s) => s.step);
   const cancel = useReview((s) => s.cancel);
+  const reanalyze = useReview((s) => s.reanalyze);
   const closeReview = useReview((s) => s.closeReview);
+  const showToast = useUi((s) => s.showToast);
+
+  const exportPgn = () => {
+    if (moves.length === 0) return;
+    downloadText('review.pgn', toAnnotatedPgn(moves), 'application/x-chess-pgn');
+    showToast('Annotated PGN exported');
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -92,12 +106,25 @@ export function GameReview() {
             </Button>
           </div>
         )}
+        {status_done && moves.length > 0 && (
+          <Button variant="ghost" onClick={exportPgn} aria-label="Export annotated PGN">
+            <Icon name="download" /> PGN
+          </Button>
+        )}
         <Button variant="ghost" onClick={closeReview} aria-label="Close review">
           ✕
         </Button>
       </div>
 
       {error && <div className="error-text review-error">Review failed: {error}</div>}
+      {stale && (
+        <div className="review-stale">
+          This review was computed by an older engine version.
+          <Button variant="ghost" onClick={reanalyze}>
+            Re-analyze
+          </Button>
+        </div>
+      )}
 
       <div className="review-body">
         <div className="review-board-col">

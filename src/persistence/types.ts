@@ -21,6 +21,7 @@ export const STORE = {
   playerModel: 'player-model',
   positionMemory: 'position-memory',
   settings: 'settings',
+  reviews: 'reviews',
 } as const;
 export type StoreName = (typeof STORE)[keyof typeof STORE];
 
@@ -30,6 +31,7 @@ export const SCHEMA_VERSION = {
   [STORE.playerModel]: 1,
   [STORE.positionMemory]: 1,
   [STORE.settings]: 1,
+  [STORE.reviews]: 1,
 } as const;
 
 // ---- Record shapes -------------------------------------------------------
@@ -78,6 +80,18 @@ export interface PositionMemoryRecord extends BaseRecord {
 /** A generic key-value setting / bot-brain datum. id is the setting key. */
 export interface SettingRecord extends BaseRecord {
   value: unknown;
+}
+
+/**
+ * A cached game review (device-local; recomputable from the PGN, so not synced).
+ * `engine` + `reviewSchemaVersion` are duplicated at the top level for cache
+ * invalidation without deserializing `review` (which is the analysis-layer
+ * ReviewResult, kept opaque here so persistence stays independent of analysis).
+ */
+export interface ReviewRecord extends BaseRecord {
+  engine: string;
+  reviewSchemaVersion: number;
+  review: unknown;
 }
 
 // ---- Repository contract -------------------------------------------------
