@@ -15,9 +15,15 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "build:scripts": "tsc -p tsconfig.scripts.json && node scripts/_mark-cjs.mjs",
+    "data:download": "npm run build:scripts && node dist-scripts/scripts/download-games.js",
+    "data:encode": "npm run build:scripts && node dist-scripts/scripts/encode-dataset.js",
+    "train": "npm run build:scripts && node dist-scripts/scripts/supervised-train.js",
+    "ml:sanity": "npm run build:scripts && node dist-scripts/scripts/sanity-predict.js",
     "prepare": "husky"
   },
   "dependencies": {
+    "@tensorflow/tfjs": "^4.22.0",
     "chess.js": "^1.4.0",
     "idb": "^8.0.3",
     "react": "^19.2.6",
@@ -27,6 +33,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.3.0",
+    "@tensorflow/tfjs-node": "^4.22.0",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/react": "^16.3.2",
     "@types/node": "^24.12.4",

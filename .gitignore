@@ -4,6 +4,7 @@ node_modules/
 # Build output
 dist/
 dist-ssr/
+dist-scripts/
 *.local
 
 # Local-only datasets and training artifacts (large, not for VCS)
@@ -12,6 +13,7 @@ data/training/
 data/self-play/
 data/*.pgn
 data/*.jsonl
+data/*.json
 data/training-log.jsonl
 
 # Logs
@@ -28,6 +30,9 @@ npm-debug.log*
 *.njsproj
 *.sln
 *.sw?
+
+# Per-epoch training checkpoints are regenerable; only model-best/ ships.
+public/models/model-v*/
 
 # Editor / tooling local settings
 .claude/settings.local.json

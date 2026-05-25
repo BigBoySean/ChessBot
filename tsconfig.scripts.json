@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023"],
+    "module": "CommonJS",
+    "moduleResolution": "node",
+    "ignoreDeprecations": "6.0",
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "types": ["node"],
+    "rootDir": ".",
+    "outDir": "dist-scripts",
+    "sourceMap": false,
+    "declaration": false
+  },
+  "include": ["scripts/**/*.ts", "src/ml/encoding/**/*.ts", "src/ml/model/**/*.ts"],
+  "exclude": ["**/*.test.ts"]
+}

@@ -99,7 +99,83 @@ bot in Phase 3, but wired now.
 `#fen=<FEN>` or `#pgn=<PGN>` in the URL loads a position/game on startup
 (shareable links; also handy for testing dynamic states). Applied on mount only.
 
+## Phase 2 — encoding, network, supervised pretraining
+
+### Hardware (this machine) and wall-clock
+
+- CPU-only: Intel i5-8265U (4C/8T, throttled ~1.6 GHz), **no CUDA GPU** (only Intel
+  UHD 620, which tfjs can't use), ~7.4 GB RAM (~2 GB free during training).
+- Training backend: `@tensorflow/tfjs-node` (CPU). `tfjs-node-gpu` is not usable here.
+- Measured: the 1.58M-param model trains at **~3.1 s/batch (256)** on this CPU, i.e.
+  ~44 min/epoch over ~220k positions. A full 500k-game × multi-epoch run is days here,
+  so the committed model is a **reduced run** (the pipeline supports the full cap via
+  flags for better hardware). Browser inference is far cheaper than training.
+
+### Dataset
+
+- Source: Lichess CC0 monthly dump **2026-04** (most recent complete month at build
+  time; `lichess_db_standard_rated_2026-04.pgn.zst`, 29.3 GB compressed).
+- Filter: rated **rapid + classical** only, **both players ≥ 2000**, decisive/draw
+  result; draws included with value 0. Cap 500k games (configurable).
+- Streamed and decoded on the fly via the system **`zstd` CLI** (`zstd -dc --long=31`),
+  never fully decompressed to disk. Node's built-in zstd was unusable here: it rejects
+  the dump's leading **skippable frame** and stops after the first 32 MiB **frame**
+  (the dumps are multi-frame). The `zstd` CLI handles both; it's a system tool, not an
+  npm dependency.
+- Qualifying rate ≈ 0.8% of all games (mostly blitz/bullet/lower-rated are excluded).
+
+### Storage: compact records, not tensors
+
+Per position we store a **70-byte record** (64 board codes + metadata + move index +
+value), not the expanded one-hot tensors. ~70 bytes vs ~23 KB/position keeps the full
+500k-game set ~3 GB (well under 20 GB) and is gentle on RAM; the data loader expands
+records to 8×8×19 planes on the fly (`recordToPlanes`, allocation-free). Train/val is
+split **by game** (95/5, deterministic md5-of-movetext) so correlated positions don't
+leak across the split.
+
+### Encoding decisions (the ambiguous bits)
+
+- Absolute board orientation (white pieces always on the same planes) + a side-to-move
+  plane — per the spec, not POV-flipped.
+- Square index `sq = rank*8 + file` (a1=0). Input planes are laid `[sq][plane]`, fed as
+  `[8,8,19]`; the policy reshape `[8,8,73]` flattens to `from*73 + plane` — the **same
+  index** `encodeMove` produces, so policy targets line up with the network output.
+- Castling = the king's 2-square move (a normal "queen" move). **Queen promotions** are
+  encoded as ordinary queen moves; `decodeMove` re-adds `promotion='q'` when a pawn
+  reaches the last rank that way (needs the board, hence its `board` arg).
+  Underpromotions (N/B/R) use the 9 dedicated planes (3 file-deltas × 3 pieces).
+- Round-trip tested over every legal move from 50 random positions + explicit
+  promotion/castling/en-passant positions.
+
+### Network
+
+The spec's policy head ("conv 32,1×1 → **dense** → softmax 4672") and its "~1.5M params"
+target are mutually exclusive: that dense layer alone is ~9.6M params (→ ~10M total). We
+chose (confirmed) a **convolutional** policy head (conv 32,1×1 → conv 73,1×1 → reshape →
+softmax) and **128 channels × 5 blocks** to hit ~1.5M. Actual: **1,576,490** params
+(~6 MB f32). Value head is as specified. The model definition is injected with `tf` so
+the identical graph runs under tfjs-node (train) and browser tfjs (infer).
+
+### Training
+
+CE(policy) + MSE(value), equal weight; Adam lr 1e-3 with cosine decay to 1e-5; batch
+256; early stopping patience 3 on val loss; checkpoint per epoch to
+`public/models/model-v{N}/` and best to `model-best/`; metrics appended to
+`data/training-metrics.jsonl`. Every script has a `--smoke` mode (~100 games, 1 epoch,
+seconds). Validation computes CE/MSE/top-1 from a single forward pass.
+
+### Node 24 / tooling shims
+
+- `tfjs` 4.x calls `util.isNullOrUndefined`/`isNull`/`isArray`, which Node 24 removed —
+  re-added on the real `util` singleton before any TF op (`scripts/tfnode.ts`,
+  `src/test/setupTf.ts`). Not a dependency, just a compat shim.
+- Training scripts are TypeScript that import bundler-style (extensionless) `src/`
+  modules. They're compiled to **CommonJS** via `tsconfig.scripts.json` into
+  `dist-scripts/` (with a `{"type":"commonjs"}` marker, since the package is ESM) and
+  run with plain Node — no extra TS-runner dependency.
+
 ## Environment
 
 Node is installed per-user under `~/.local` (no root on this machine) and exposed
-via `~/.local/bin` symlinks. Any current LTS Node (20+) works.
+via `~/.local/bin` symlinks. Any current LTS Node (20+) works. Streaming the dataset
+also requires the system `zstd` CLI (present on Arch by default).

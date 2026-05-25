@@ -4,6 +4,7 @@ import { useSettings } from '@/store/settingsStore';
 import { useGame } from '@/store/gameStore';
 import { useBoard } from '@/store/boardStore';
 import { playCue, setSoundMuted } from '@/lib/sound';
+import type { InferenceClient } from '@/ml/inference';
 import { Layout } from '@/ui/Layout';
 import { Toaster } from '@/ui/Toaster';
 
@@ -54,6 +55,29 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Dev-only: expose the inference worker for manual ML sanity checks. The worker
+  // is created lazily on first use. Stripped from production builds (Phase 3
+  // integrates the bot into the UI properly).
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    let clientPromise: Promise<InferenceClient> | null = null;
+    const getClient = async () => {
+      if (!clientPromise) {
+        clientPromise = import('@/ml/inference').then(
+          ({ InferenceClient }) => new InferenceClient(),
+        );
+      }
+      return clientPromise;
+    };
+    void import('@/ml/inference').then(({ rankMoves }) => {
+      (globalThis as Record<string, unknown>).chessbotML = {
+        ready: async () => (await getClient()).whenReady(),
+        predict: async (fen: string) => (await getClient()).predict(fen),
+        rankMoves,
+      };
+    });
   }, []);
 
   return (
