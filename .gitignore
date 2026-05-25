@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ssr/
+*.local
+
+# Local-only datasets and training artifacts (large, not for VCS)
+data/games/
+data/training/
+data/self-play/
+data/*.pgn
+data/*.jsonl
+data/training-log.jsonl
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Editor / tooling local settings
+.claude/settings.local.json
+
+# Test coverage
+coverage/
+.vitest/
+
+# TS build info
+*.tsbuildinfo

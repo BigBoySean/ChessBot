@@ -1,0 +1,6 @@
+dist
+node_modules
+coverage
+public/models
+data
+package-lock.json
