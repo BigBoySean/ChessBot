@@ -13,6 +13,8 @@ import { EvalBar } from './EvalBar';
 import { ThinkingIndicator } from './ThinkingIndicator';
 import { HintPanel } from './HintPanel';
 import { BotController } from './BotController';
+import { PersistenceController } from './PersistenceController';
+import { ProfilePanel } from './ProfilePanel';
 import { NewGameModal } from './NewGameModal';
 import { ResignModal } from './ResignModal';
 
@@ -27,6 +29,7 @@ export function Layout() {
     <div className="app-shell">
       <Header />
       <BotController />
+      <PersistenceController />
       <main className="app-main">
         <div className="board-col">
           <div className="board-shell">
@@ -47,6 +50,7 @@ export function Layout() {
           <GamePanel />
           <HintPanel />
           <MoveHistory />
+          <ProfilePanel />
           <ImportExportPanel />
           <SettingsPanel />
         </aside>

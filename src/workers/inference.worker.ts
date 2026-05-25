@@ -5,7 +5,8 @@ import { Mcts } from '@/ml/mcts';
 import type { Evaluator } from '@/ml/mcts';
 import { personalizeEvaluator } from '@/ml/mcts/personalized';
 import { DIFFICULTIES, MOVE_TIME_CAP_MS, type Difficulty } from '@/ml/bot/difficulty';
-import { Personalizer, type GameSample, type LearnResult } from '@/ml/personalization/personalizer';
+import { Personalizer, type LearnResult } from '@/ml/personalization/personalizer';
+import { humanSamplesFromPgn } from '@/ml/personalization/samples';
 import { repositories, setDeviceId } from '@/persistence';
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
@@ -81,7 +82,7 @@ type InMessage =
   | { type: 'predict'; id: number; fen: string }
   | { type: 'go'; id: number; fen: string; difficulty: Difficulty; personalize?: PersonalizeInfo }
   | { type: 'analyze'; id: number; fen: string; simulations: number }
-  | { type: 'learn'; id: number; gameId: string; samples: GameSample[] };
+  | { type: 'learn'; id: number; gameId: string; pgn: string; humanColor: 'w' | 'b' };
 
 ctx.onmessage = async (e: MessageEvent<InMessage>) => {
   const msg = e.data;
@@ -155,7 +156,8 @@ ctx.onmessage = async (e: MessageEvent<InMessage>) => {
         await ensurePersonalizer();
         let result: LearnResult | null = null;
         if (personalizer) {
-          result = await personalizer.learnFromGame(msg.samples, msg.gameId, async (fen) => {
+          const samples = humanSamplesFromPgn(msg.pgn, msg.humanColor);
+          result = await personalizer.learnFromGame(samples, msg.gameId, async (fen) => {
             const r = await analyzer().search(fen, {
               simulations: LEARN_SIMS,
               temperature: 0,

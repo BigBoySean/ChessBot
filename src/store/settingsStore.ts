@@ -20,6 +20,8 @@ interface SettingsState {
   showEvalBar: boolean;
   /** MCTS top-move arrows during bot play. */
   showBotArrows: boolean;
+  /** Let the bot adapt to your play (activates after 10 games). */
+  personalizeBot: boolean;
 
   /** Last new-game choices, restored in the modal. */
   lastMode: GameMode;
@@ -34,6 +36,7 @@ interface SettingsState {
   toggleAnimations: () => void;
   toggleEvalBar: () => void;
   toggleBotArrows: () => void;
+  togglePersonalize: () => void;
   rememberGameSetup: (s: {
     mode: GameMode;
     difficulty: Difficulty;
@@ -52,6 +55,7 @@ export const useSettings = create<SettingsState>()(
       animations: true,
       showEvalBar: true,
       showBotArrows: false,
+      personalizeBot: true,
 
       lastMode: 'human',
       lastDifficulty: 'casual',
@@ -65,9 +69,10 @@ export const useSettings = create<SettingsState>()(
       toggleAnimations: () => set((s) => ({ animations: !s.animations })),
       toggleEvalBar: () => set((s) => ({ showEvalBar: !s.showEvalBar })),
       toggleBotArrows: () => set((s) => ({ showBotArrows: !s.showBotArrows })),
+      togglePersonalize: () => set((s) => ({ personalizeBot: !s.personalizeBot })),
       rememberGameSetup: ({ mode, difficulty, colorChoice }) =>
         set({ lastMode: mode, lastDifficulty: difficulty, lastColorChoice: colorChoice }),
     }),
-    { name: 'chessbot-settings', version: 2 },
+    { name: 'chessbot-settings', version: 3 },
   ),
 );

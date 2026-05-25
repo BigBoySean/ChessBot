@@ -13,12 +13,14 @@ export function SettingsPanel() {
   const soundEnabled = useSettings((s) => s.soundEnabled);
   const showEvalBar = useSettings((s) => s.showEvalBar);
   const showBotArrows = useSettings((s) => s.showBotArrows);
+  const personalizeBot = useSettings((s) => s.personalizeBot);
   const toggleCoordinates = useSettings((s) => s.toggleCoordinates);
   const toggleLegalMoves = useSettings((s) => s.toggleLegalMoves);
   const toggleAnimations = useSettings((s) => s.toggleAnimations);
   const toggleSound = useSettings((s) => s.toggleSound);
   const toggleEvalBar = useSettings((s) => s.toggleEvalBar);
   const toggleBotArrows = useSettings((s) => s.toggleBotArrows);
+  const togglePersonalize = useSettings((s) => s.togglePersonalize);
 
   return (
     <div className="panel">
@@ -63,6 +65,7 @@ export function SettingsPanel() {
       <Toggle label="Sound" checked={soundEnabled} onChange={toggleSound} />
       <Toggle label="Eval bar (vs bot)" checked={showEvalBar} onChange={toggleEvalBar} />
       <Toggle label="Bot move arrows" checked={showBotArrows} onChange={toggleBotArrows} />
+      <Toggle label="Personalize bot to me" checked={personalizeBot} onChange={togglePersonalize} />
     </div>
   );
 }

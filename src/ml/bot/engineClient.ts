@@ -1,6 +1,6 @@
 import type { Prediction } from '@/ml/inference/ChessModel';
 import type { ProgressUpdate, SearchResult } from '@/ml/mcts';
-import type { GameSample, LearnResult } from '@/ml/personalization/personalizer';
+import type { LearnResult } from '@/ml/personalization/personalizer';
 import { getDeviceId } from '@/persistence';
 import type { Difficulty } from './difficulty';
 
@@ -102,8 +102,8 @@ export class EngineClient {
 
   /** Learn from a finished game: train the player model + record blunders.
    *  Returns null if personalization couldn't run. */
-  learn(gameId: string, samples: GameSample[]): Promise<LearnResult | null> {
-    return this.call<LearnResult | null>({ type: 'learn', gameId, samples });
+  learn(gameId: string, pgn: string, humanColor: 'w' | 'b'): Promise<LearnResult | null> {
+    return this.call<LearnResult | null>({ type: 'learn', gameId, pgn, humanColor });
   }
 
   analyze(fen: string, simulations = 200, handle: SearchHandle = {}): Promise<SearchResult> {

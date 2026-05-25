@@ -315,6 +315,26 @@ hints, the eval bar, and blunder detection stay objective. The worker can't read
 localStorage, so the main thread injects `deviceId` in the `load` message; the worker's
 profile writes (player model, position memory) go through the same repositories.
 
+### Dashboard, lifecycle & portability (4.3)
+
+- **Game lifecycle** (`PersistenceController`, headless): on game over it saves a
+  `GameRecord` to history (device-local) and, for a personalized bot game, hands the PGN +
+  human color to the worker's `learn`. The worker rebuilds the human's samples from the PGN
+  (`humanSamplesFromPgn` — chess.js `before`/`lan`), so the main thread stays light.
+- **Dashboard** (`ProfilePanel` + `profileStore`): games learned, weaknesses tracked, last
+  loss, base-model generation (from the manifest), games in history; plus the personalize
+  status (Off / warming up _n_/10 / adapting). Reads the repositories on the main thread
+  (separate connection from the worker; refreshes after `learn` resolves).
+- **Portability** (`profileExport.ts`): export/import the syncable bot brain (player model
+  - position memory) as one JSON file — the same shape a cloud backend would move. Import
+    re-stamps `deviceId`/`updatedAt` so records adopt the importing device.
+- The **personalize toggle** lives in settings (zustand/localStorage, the device-local UI
+  layer); it's passed to the worker per move and also gates `learn`. Default on, so the bot
+  starts adapting automatically once it has seen 10 games.
+
+A headless Firefox/Marionette boot check confirms the app still mounts with the new panel
+and controllers (the persistence singleton now also runs on the main thread at import).
+
 ## Environment
 
 Node is installed per-user under `~/.local` (no root on this machine) and exposed

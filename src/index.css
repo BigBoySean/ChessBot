@@ -778,6 +778,28 @@ textarea.input {
   font-size: 12px;
   color: var(--text-muted);
 }
+
+/* Stat list (bot profile dashboard) */
+.stat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 13px;
+  padding: 3px 0;
+}
+.stat-row__label {
+  color: var(--text-muted);
+}
+.stat-row__value {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
 .modal-text {
   font-size: 14px;
   color: var(--text);

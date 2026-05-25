@@ -27,6 +27,7 @@ export function BotController() {
 
   const showEvalBar = useSettings((s) => s.showEvalBar);
   const showBotArrows = useSettings((s) => s.showBotArrows);
+  const personalizeBot = useSettings((s) => s.personalizeBot);
 
   const busy = useRef(false);
   const resignStreak = useRef(0);
@@ -48,9 +49,12 @@ export function BotController() {
       useBot.getState().setThinking(true);
       const searchFen = fen;
       engine
-        .go(searchFen, difficulty, {
-          onProgress: (p) => useBot.getState().setProgress(p.simsRun, p.bestMove),
-        })
+        .go(
+          searchFen,
+          difficulty,
+          { onProgress: (p) => useBot.getState().setProgress(p.simsRun, p.bestMove) },
+          { enabled: personalizeBot, botColor: botColor! },
+        )
         .then((result) => {
           const g = useGame.getState();
           if (g.fen !== searchFen || g.mode !== 'bot') return; // game moved on
@@ -94,7 +98,19 @@ export function BotController() {
         })
         .catch(() => {});
     }
-  }, [mode, botColor, difficulty, turn, fen, over, atEnd, gameId, showEvalBar, showBotArrows]);
+  }, [
+    mode,
+    botColor,
+    difficulty,
+    turn,
+    fen,
+    over,
+    atEnd,
+    gameId,
+    showEvalBar,
+    showBotArrows,
+    personalizeBot,
+  ]);
 
   return null;
 }
