@@ -285,6 +285,36 @@ A _full_ real cycle (50 self-play @200 sims → 1000 steps → 40 eval @200 sims
 this CPU (the spec's <2h assumes faster hardware). Real training is deferred to an
 overnight run after Phase 4 is built and committed (a stable rollback point first).
 
+### Personalization layer (`src/ml/personalization/`)
+
+Three pure pieces (tf injected, no React/IndexedDB) plus an orchestrator and the worker glue:
+
+- **Player model** (`playerModel.ts`): a tiny policy-only net (2 res blocks, 32 ch, ~50k
+  params — an order of magnitude under the main net) that imitates _how this human plays_.
+  Trained incrementally with `fit()` after each game on the human's own moves. Serializes
+  to JSON-safe artifacts (`tf.io.withSaveHandler` + chunked base64) for the persistence
+  layer; the ~150k spec estimate assumed a dense policy head — the conv head (same as the
+  main net) is smaller, which is fine.
+- **Position memory** (`positionMemory.ts`): after each game the worker re-analyzes the
+  human's moves; where a move lost ≥0.3 value vs the engine best (`MoveStat.q` from the
+  mover's POV), it stores the position + the **64-dim penultimate value-head embedding**.
+  The embedding sub-model _shares_ the main net's layers (no extra weights) → never dispose
+  it independently. Dedup by board+move hash; LRU-capped at 1000 by the repo.
+- **Personalized search** (`mcts/personalized.ts`): a thin **evaluator decorator** (no
+  change to the search itself). On the human's move it blends the base policy toward the
+  player model (opponent modeling); it nudges a position's value toward the bot when the
+  position resembles a recorded weakness (cosine ≥0.85), steering the human into trouble.
+- **Orchestrator** (`personalizer.ts`): owns the models + memory cache, trains + records
+  on `learnFromGame`, and emits search `hooks()` — but only once **active** (≥10 games)
+  and enabled in settings.
+
+Worker wiring keeps two trees: the **play** tree uses a dispatching evaluator (swapped to
+the personalized wrapper per move; personalization is constant within a game so tree reuse
+stays valid), while **analysis/learning** always uses a separate base-evaluator tree so
+hints, the eval bar, and blunder detection stay objective. The worker can't read
+localStorage, so the main thread injects `deviceId` in the `load` message; the worker's
+profile writes (player model, position memory) go through the same repositories.
+
 ## Environment
 
 Node is installed per-user under `~/.local` (no root on this machine) and exposed

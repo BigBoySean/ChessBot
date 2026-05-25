@@ -31,6 +31,11 @@ export class ChessModel {
     return this.model !== null;
   }
 
+  /** The raw layers model (for building personalization sub-models). */
+  get layers(): tf.LayersModel | null {
+    return this.model;
+  }
+
   async load(url: string): Promise<void> {
     // Prefer the GPU (WebGL via OffscreenCanvas in the worker); fall back to CPU.
     try {

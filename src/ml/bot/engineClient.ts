@@ -1,5 +1,7 @@
 import type { Prediction } from '@/ml/inference/ChessModel';
 import type { ProgressUpdate, SearchResult } from '@/ml/mcts';
+import type { GameSample, LearnResult } from '@/ml/personalization/personalizer';
+import { getDeviceId } from '@/persistence';
 import type { Difficulty } from './difficulty';
 
 interface Pending {
@@ -13,10 +15,17 @@ type OutMessage =
   | { type: 'progress'; id: number; simsRun: number; bestMove: string | null; value: number }
   | { type: 'search'; id: number; result: SearchResult }
   | { type: 'prediction'; id: number; policy: Float32Array; value: number }
+  | { type: 'learned'; id: number; result: LearnResult | null }
   | { type: 'error'; id?: number; error: string };
 
 export interface SearchHandle {
   onProgress?: (p: ProgressUpdate) => void;
+}
+
+/** Tells the bot to personalize this move toward the given opponent. */
+export interface PersonalizeInfo {
+  enabled: boolean;
+  botColor: 'w' | 'b';
 }
 
 /**
@@ -59,6 +68,9 @@ export class EngineClient {
         case 'prediction':
           this.settle(m.id, { policy: m.policy, value: m.value });
           break;
+        case 'learned':
+          this.settle(m.id, m.result);
+          break;
         case 'error':
           if (m.id != null) this.fail(m.id, new Error(m.error));
           else rejectReady(new Error(m.error));
@@ -66,7 +78,9 @@ export class EngineClient {
       }
     };
     this.worker.onerror = (e) => rejectReady(new Error(e.message));
-    this.worker.postMessage({ type: 'load', url: modelUrl });
+    // Inject the device id — the worker can't read localStorage but stamps its
+    // own writes (player model, position memory) with it.
+    this.worker.postMessage({ type: 'load', url: modelUrl, deviceId: getDeviceId() });
   }
 
   whenReady(): Promise<void> {
@@ -77,8 +91,19 @@ export class EngineClient {
     return this.call<Prediction>({ type: 'predict', fen });
   }
 
-  go(fen: string, difficulty: Difficulty, handle: SearchHandle = {}): Promise<SearchResult> {
-    return this.call<SearchResult>({ type: 'go', fen, difficulty }, handle.onProgress);
+  go(
+    fen: string,
+    difficulty: Difficulty,
+    handle: SearchHandle = {},
+    personalize?: PersonalizeInfo,
+  ): Promise<SearchResult> {
+    return this.call<SearchResult>({ type: 'go', fen, difficulty, personalize }, handle.onProgress);
+  }
+
+  /** Learn from a finished game: train the player model + record blunders.
+   *  Returns null if personalization couldn't run. */
+  learn(gameId: string, samples: GameSample[]): Promise<LearnResult | null> {
+    return this.call<LearnResult | null>({ type: 'learn', gameId, samples });
   }
 
   analyze(fen: string, simulations = 200, handle: SearchHandle = {}): Promise<SearchResult> {
