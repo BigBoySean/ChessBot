@@ -18,7 +18,9 @@ export type IconName =
   | 'sound-off'
   | 'sliders'
   | 'hash'
-  | 'pawn';
+  | 'pawn'
+  | 'play'
+  | 'pause';
 
 const PATHS: Record<IconName, ReactNode> = {
   first: (
@@ -120,6 +122,13 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
   pawn: (
     <path d="M12 3a3 3 0 0 0-1.7 5.5C8.9 9.3 8 10.8 8 12.5c0 1 .4 1.9 1 2.5-.9 1-1.5 2.4-1.5 4V20h9v-1c0-1.6-.6-3-1.5-4 .6-.6 1-1.5 1-2.5 0-1.7-.9-3.2-2.3-4A3 3 0 0 0 12 3z" />
+  ),
+  play: <path d="M8 5v14l11-7z" fill="currentColor" stroke="none" />,
+  pause: (
+    <>
+      <rect x="6" y="5" width="4" height="14" fill="currentColor" stroke="none" />
+      <rect x="14" y="5" width="4" height="14" fill="currentColor" stroke="none" />
+    </>
   ),
 };
 

@@ -11,10 +11,23 @@ import {
 } from '@/analysis';
 import { getEngine } from '@/ml/bot/engineInstance';
 import { repositories } from '@/persistence';
+import type { MoveInfo } from '@/game/types';
 
 export type ReviewStatus = 'idle' | 'analyzing' | 'done' | 'error';
 export type EngineView = 'stockfish' | 'bot';
 export type DepthMode = 'fast' | 'deep';
+/** Guided-walkthrough state machine. */
+export type WalkState = 'idle' | 'playing' | 'paused' | 'done';
+
+/** Classifications the walkthrough auto-pauses on (the moments worth studying). */
+function isPauseWorthy(m: MoveAnnotation | undefined): boolean {
+  return (
+    !!m &&
+    (m.classification === 'mistake' ||
+      m.classification === 'blunder' ||
+      m.classification === 'missed_mate')
+  );
+}
 
 /** Fast/deep map to the spec's depth + per-move time caps. */
 export const DEPTH_PRESETS: Record<DepthMode, { depth: number; timeMs: number }> = {
@@ -24,6 +37,11 @@ export const DEPTH_PRESETS: Record<DepthMode, { depth: number; timeMs: number }>
 const BOT_SIMS = 100;
 const ENGINE_ID = 'stockfish-18.0.7';
 
+/** Loading preview: one move every this many ms. */
+export const LOADING_MOVE_MS = 600;
+/** Walkthrough playback interval per speed setting (1×…4×). */
+export const SPEED_MS: Record<1 | 2 | 3 | 4, number> = { 1: 3000, 2: 2000, 3: 1000, 4: 500 };
+
 interface ReviewStore {
   open: boolean;
   status: ReviewStatus;
@@ -31,6 +49,8 @@ interface ReviewStore {
   pgn: string | null;
   /** FENs for every ply (0 = start position). */
   positions: string[];
+  /** The move that produced each position (index ply-1), for board animation. */
+  lastMoves: MoveInfo[];
   moves: MoveAnnotation[];
   evalSamples: EvalSample[];
   result: ReviewResult | null;
@@ -45,6 +65,10 @@ interface ReviewStore {
   stale: boolean;
   /** True while the shown result came straight from the cache. */
   fromCache: boolean;
+  /** Guided walkthrough state. */
+  walk: WalkState;
+  /** The loading-state board preview is auto-playing through the game. */
+  previewActive: boolean;
 
   startReview: (
     pgn: string,
@@ -53,23 +77,44 @@ interface ReviewStore {
   reanalyze: () => void;
   cancel: () => void;
   closeReview: () => void;
-  gotoPly: (n: number) => void;
-  step: (delta: number) => void;
-  toStart: () => void;
+  // walkthrough controls
+  beginWalkthrough: () => void;
+  play: () => void;
+  pause: () => void;
+  togglePlay: () => void;
+  advance: (pauseOnMistakes: boolean) => void;
+  stepForward: () => void;
+  stepBack: () => void;
+  restart: () => void;
   toEnd: () => void;
+  jumpToMove: (ply: number) => void;
+  previewStep: () => void;
   setView: (v: EngineView) => void;
   setDepthMode: (m: DepthMode) => void;
 }
 
 let abortCtrl: AbortController | null = null;
 
-function positionsOf(pgn: string): string[] {
+function buildPositions(pgn: string): { positions: string[]; lastMoves: MoveInfo[] } {
   const g = new Chess();
   g.loadPgn(pgn);
   const v = g.history({ verbose: true });
-  const fens = v.length ? [v[0]!.before] : [new Chess().fen()];
-  for (const m of v) fens.push(m.after);
-  return fens;
+  const positions = v.length ? [v[0]!.before] : [new Chess().fen()];
+  const lastMoves: MoveInfo[] = [];
+  for (const m of v) {
+    positions.push(m.after);
+    lastMoves.push({
+      from: m.from,
+      to: m.to,
+      san: m.san,
+      color: m.color,
+      piece: m.piece,
+      flags: m.flags,
+      ...(m.captured ? { captured: m.captured } : {}),
+      ...(m.promotion ? { promotion: m.promotion } : {}),
+    });
+  }
+  return { positions, lastMoves };
 }
 
 /** djb2 hash → cache key for games with no saved record id. */
@@ -89,7 +134,7 @@ export const useReview = create<ReviewStore>()((set, get) => {
   ) {
     abortCtrl?.abort();
     abortCtrl = new AbortController();
-    const positions = positionsOf(pgn);
+    const { positions, lastMoves } = buildPositions(pgn);
     const cacheKey = gameId ?? hashPgn(pgn);
     set({
       open: true,
@@ -97,6 +142,7 @@ export const useReview = create<ReviewStore>()((set, get) => {
       gameId,
       pgn,
       positions,
+      lastMoves,
       moves: [],
       evalSamples: [],
       result: null,
@@ -108,10 +154,12 @@ export const useReview = create<ReviewStore>()((set, get) => {
       error: null,
       stale: false,
       fromCache: false,
+      walk: 'idle',
+      previewActive: true, // loading preview plays while Stockfish analyzes
     });
 
-    // Cache: instant load if a stored review exists. Stale (older engine/schema)
-    // reviews still load, flagged so the UI can offer a re-analyze.
+    // Cache: instant load if a stored review exists. No analysis wait → no preview;
+    // the walkthrough begins straight away. Stale reviews load flagged for re-analyze.
     if (!force) {
       try {
         const cached = await repositories.reviews.get(cacheKey);
@@ -126,6 +174,7 @@ export const useReview = create<ReviewStore>()((set, get) => {
             evalSamples: result.evalSamples,
             stale: !fresh,
             fromCache: true,
+            previewActive: false,
           });
           return;
         }
@@ -177,12 +226,16 @@ export const useReview = create<ReviewStore>()((set, get) => {
       });
   }
 
+  const lastPly = () => get().positions.length - 1;
+  const clamp = (n: number) => Math.max(0, Math.min(lastPly(), n));
+
   return {
     open: false,
     status: 'idle',
     gameId: null,
     pgn: null,
     positions: [],
+    lastMoves: [],
     moves: [],
     evalSamples: [],
     result: null,
@@ -194,6 +247,8 @@ export const useReview = create<ReviewStore>()((set, get) => {
     error: null,
     stale: false,
     fromCache: false,
+    walk: 'idle',
+    previewActive: false,
 
     startReview: (pgn, opts = {}) =>
       void run(
@@ -216,16 +271,51 @@ export const useReview = create<ReviewStore>()((set, get) => {
 
     closeReview: () => {
       abortCtrl?.abort();
-      set({ open: false, status: 'idle' });
+      set({ open: false, status: 'idle', walk: 'idle', previewActive: false });
     },
 
-    gotoPly: (n) => {
-      const max = get().positions.length - 1;
-      set({ ply: Math.max(0, Math.min(max, n)) });
+    // ---- guided walkthrough ----
+    beginWalkthrough: () => {
+      if (get().walk !== 'idle') return;
+      set({ ply: 0, walk: 'playing' });
     },
-    step: (delta) => get().gotoPly(get().ply + delta),
-    toStart: () => set({ ply: 0 }),
-    toEnd: () => set({ ply: Math.max(0, get().positions.length - 1) }),
+    play: () => {
+      const ply = get().ply >= lastPly() ? 0 : get().ply;
+      set({ ply, walk: 'playing', previewActive: false });
+    },
+    pause: () => set({ walk: 'paused' }),
+    togglePlay: () => (get().walk === 'playing' ? get().pause() : get().play()),
+    advance: (pauseOnMistakes) => {
+      const { ply, walk, moves } = get();
+      const last = lastPly();
+      if (ply >= last) {
+        set({ walk: 'done' });
+        return;
+      }
+      const next = ply + 1;
+      let nextWalk: WalkState = walk;
+      if (pauseOnMistakes && isPauseWorthy(moves[next - 1])) nextWalk = 'paused';
+      else if (next >= last) nextWalk = 'done';
+      set({ ply: next, walk: nextWalk });
+    },
+    stepForward: () => {
+      const next = clamp(get().ply + 1);
+      const walk = get().walk;
+      set({
+        ply: next,
+        previewActive: false,
+        walk: next >= lastPly() ? 'done' : walk === 'idle' || walk === 'done' ? 'paused' : walk,
+      });
+    },
+    stepBack: () => set({ ply: clamp(get().ply - 1), walk: 'paused', previewActive: false }),
+    restart: () => set({ ply: 0, walk: 'playing', previewActive: false }),
+    toEnd: () => set({ ply: lastPly(), walk: 'done', previewActive: false }),
+    jumpToMove: (n) => set({ ply: clamp(n), walk: 'paused', previewActive: false }),
+    previewStep: () => {
+      const ply = get().ply;
+      if (ply >= lastPly()) set({ previewActive: false });
+      else set({ ply: ply + 1 });
+    },
 
     setView: (v) => {
       if (v === 'bot' && !get().includeBotView) return;

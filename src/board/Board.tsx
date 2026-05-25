@@ -10,6 +10,7 @@ import { Piece } from './Piece';
 import { PromotionDialog } from './PromotionDialog';
 import { usePieceTracking } from './usePieceTracking';
 import { arrowGeometry, squareAtPoint } from './geometry';
+import { ARROW } from './arrowStyle';
 
 interface DragState {
   from: Square;
@@ -440,11 +441,21 @@ export function Board() {
           {/* Engine analysis arrows (thickness scaled by visit share). */}
           {analysisArrows.map((a) => {
             const g = arrowGeometry(a.from, a.to, orientation);
-            const w = 0.07 + a.weight * 0.16;
+            const w = ARROW.mctsWidthBase + a.weight * ARROW.mctsWidthScale;
             return (
               <g key={`an-${a.from}-${a.to}`} className="ov-analysis">
-                <line x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} strokeWidth={w} />
-                <polygon points={g.head} opacity={0.35 + a.weight * 0.55} />
+                <line
+                  x1={g.x1}
+                  y1={g.y1}
+                  x2={g.x2}
+                  y2={g.y2}
+                  strokeWidth={w}
+                  opacity={ARROW.opacity}
+                />
+                <polygon
+                  points={g.head}
+                  opacity={ARROW.mctsHeadOpacityBase + a.weight * ARROW.mctsHeadOpacityScale}
+                />
               </g>
             );
           })}
@@ -453,8 +464,15 @@ export function Board() {
             const g = arrowGeometry(a.from, a.to, orientation);
             return (
               <g key={`ar-${a.from}-${a.to}`} className="ov-arrow">
-                <line x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} />
-                <polygon points={g.head} />
+                <line
+                  x1={g.x1}
+                  y1={g.y1}
+                  x2={g.x2}
+                  y2={g.y2}
+                  strokeWidth={ARROW.width}
+                  opacity={ARROW.opacity}
+                />
+                <polygon points={g.head} opacity={ARROW.opacity} />
               </g>
             );
           })}

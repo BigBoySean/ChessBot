@@ -1,5 +1,6 @@
 import { coordsToSquare, squareToCoords, type Coords, type Orientation } from '@/lib/squares';
 import type { Square } from '@/game/types';
+import { ARROW } from './arrowStyle';
 
 /** The board square under a client point, or null if outside the board. */
 export function squareAtPoint(
@@ -41,8 +42,8 @@ export function arrowGeometry(from: Square, to: Square, orientation: Orientation
   const ux = dx / len;
   const uy = dy / len;
 
-  const headLen = 0.34;
-  const headHalf = 0.2;
+  const headLen = ARROW.headLen;
+  const headHalf = ARROW.headHalf;
   const tipX = b.col - ux * 0.06;
   const tipY = b.row - uy * 0.06;
   const baseX = tipX - ux * headLen;

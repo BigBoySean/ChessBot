@@ -29,6 +29,10 @@ interface SettingsState {
   reviewBotView: boolean;
   /** Automatically review a game when it finishes. */
   autoReview: boolean;
+  /** Guided-walkthrough playback speed (1×=3s … 4×=0.5s per move). */
+  reviewSpeed: 1 | 2 | 3 | 4;
+  /** Auto-pause the walkthrough on mistakes/blunders. */
+  reviewPauseOnMistakes: boolean;
 
   /** Last new-game choices, restored in the modal. */
   lastMode: GameMode;
@@ -47,6 +51,8 @@ interface SettingsState {
   setReviewDepth: (d: 'fast' | 'deep') => void;
   toggleReviewBotView: () => void;
   toggleAutoReview: () => void;
+  setReviewSpeed: (s: 1 | 2 | 3 | 4) => void;
+  toggleReviewPauseOnMistakes: () => void;
   rememberGameSetup: (s: {
     mode: GameMode;
     difficulty: Difficulty;
@@ -69,6 +75,8 @@ export const useSettings = create<SettingsState>()(
       reviewDepth: 'fast',
       reviewBotView: false,
       autoReview: false,
+      reviewSpeed: 2,
+      reviewPauseOnMistakes: true,
 
       lastMode: 'human',
       lastDifficulty: 'casual',
@@ -86,9 +94,12 @@ export const useSettings = create<SettingsState>()(
       setReviewDepth: (reviewDepth) => set({ reviewDepth }),
       toggleReviewBotView: () => set((s) => ({ reviewBotView: !s.reviewBotView })),
       toggleAutoReview: () => set((s) => ({ autoReview: !s.autoReview })),
+      setReviewSpeed: (reviewSpeed) => set({ reviewSpeed }),
+      toggleReviewPauseOnMistakes: () =>
+        set((s) => ({ reviewPauseOnMistakes: !s.reviewPauseOnMistakes })),
       rememberGameSetup: ({ mode, difficulty, colorChoice }) =>
         set({ lastMode: mode, lastDifficulty: difficulty, lastColorChoice: colorChoice }),
     }),
-    { name: 'chessbot-settings', version: 4 },
+    { name: 'chessbot-settings', version: 5 },
   ),
 );

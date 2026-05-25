@@ -3,12 +3,13 @@ import type { CSSProperties } from 'react';
 import { Chess } from 'chess.js';
 import { coordsToSquare, squareColor, squareToCoords } from '@/lib/squares';
 import type { Orientation } from '@/lib/squares';
-import type { PlacedPiece, Square } from '@/game/types';
+import type { MoveInfo, PlacedPiece, Square } from '@/game/types';
 import { getPieceSet } from '@/themes';
-import type { PieceKey } from '@/themes';
 import { useSettings } from '@/store/settingsStore';
 import { arrowGeometry } from './geometry';
+import { ARROW } from './arrowStyle';
 import { Piece } from './Piece';
+import { usePieceTracking } from './usePieceTracking';
 
 /** A move drawn on the review board (best / played alternative). */
 export interface ReviewArrow {
@@ -21,6 +22,8 @@ interface ReviewBoardProps {
   fen: string;
   orientation: Orientation;
   arrows?: ReviewArrow[];
+  /** The move that produced this position; enables the slide animation. */
+  lastMove?: MoveInfo | null;
 }
 
 function placementsOf(fen: string): PlacedPiece[] {
@@ -42,12 +45,14 @@ function placementsOf(fen: string): PlacedPiece[] {
  * arrows. Reuses the same SVG/Piece primitives and CSS as the interactive Board
  * but has no game-store coupling or interaction, so it never disturbs live play.
  */
-export function ReviewBoard({ fen, orientation, arrows = [] }: ReviewBoardProps) {
+export function ReviewBoard({ fen, orientation, arrows = [], lastMove = null }: ReviewBoardProps) {
   const showCoordinates = useSettings((s) => s.showCoordinates);
   const pieceSetId = useSettings((s) => s.pieceSetId);
+  const animations = useSettings((s) => s.animations);
   const pieceSet = getPieceSet(pieceSetId);
 
   const placements = useMemo(() => placementsOf(fen), [fen]);
+  const tracked = usePieceTracking(placements, lastMove, fen);
 
   const cells = useMemo(() => {
     const out: { square: Square; color: 'light' | 'dark' }[] = [];
@@ -62,7 +67,10 @@ export function ReviewBoard({ fen, orientation, arrows = [] }: ReviewBoardProps)
 
   const restingStyle = (square: Square): CSSProperties => {
     const { col, row } = squareToCoords(square, orientation);
-    return { transform: `translate(${col * 100}%, ${row * 100}%)` };
+    return {
+      transform: `translate(${col * 100}%, ${row * 100}%)`,
+      transition: animations ? 'transform 350ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
+    };
   };
 
   return (
@@ -119,12 +127,12 @@ export function ReviewBoard({ fen, orientation, arrows = [] }: ReviewBoardProps)
         <div className="board-texture" />
 
         <div className="pieces-layer">
-          {placements.map((p) => (
+          {tracked.map((t) => (
             <Piece
-              key={p.square}
-              glyph={pieceSet.pieces[`${p.color}${p.type}` as PieceKey]}
+              key={t.id}
+              glyph={pieceSet.pieces[t.key]}
               viewBox={pieceSet.viewBox}
-              style={restingStyle(p.square)}
+              style={restingStyle(t.square)}
             />
           ))}
         </div>
@@ -132,13 +140,22 @@ export function ReviewBoard({ fen, orientation, arrows = [] }: ReviewBoardProps)
         <svg className="board-arrows" viewBox="0 0 8 8" preserveAspectRatio="xMidYMid meet">
           {arrows.map((a) => {
             const g = arrowGeometry(a.from, a.to, orientation);
+            const opacity =
+              a.kind === 'played' ? ARROW.opacity * ARROW.playedOpacityFactor : ARROW.opacity;
             return (
               <g
                 key={`${a.kind}-${a.from}-${a.to}`}
                 className={`ov-review-arrow ov-review-${a.kind}`}
               >
-                <line x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} />
-                <polygon points={g.head} />
+                <line
+                  x1={g.x1}
+                  y1={g.y1}
+                  x2={g.x2}
+                  y2={g.y2}
+                  strokeWidth={ARROW.width}
+                  opacity={opacity}
+                />
+                <polygon points={g.head} opacity={opacity} />
               </g>
             );
           })}

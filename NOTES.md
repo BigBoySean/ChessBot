@@ -432,6 +432,37 @@ multi-threaded lite build loads, depth-18 analysis is ~0.7 s, mate-in-2 → `mat
   saved. Verified in headless Firefox: the review persists to the `reviews` store (v2 upgrade
   works) and the export button appears on completion.
 
+## Phase 5.5 — guided game review
+
+A Chess.com-inspired (not copied) narrated walkthrough, layered over the same Stockfish
+review engine (no changes to `reviewEngine`/`classifyMove`/`cpToWinrate`).
+
+- **Numeric score** (`moveScore.ts`, pure + tested): `10·(1 − cpLoss/1000)²`, capped at
+  1000 cp; book/only_move/best → 10, missed_mate → 0. The spec's literal `pow(loss, 0.5)`
+  one-liner was a typo — √ drops _fastest_ near 0 (50 cp → 7.8), contradicting its own
+  "almost best" comment + example table; the (1−x)² curve matches the table (50→9, 100→8,
+  200→6.4, 500→2.5, 1000→0). Shown _alongside_ the classification label, not instead of it.
+- **State machine** in `reviewStore` (`walk`: idle→playing→paused→done + a loading
+  `previewActive`). During analysis the board auto-plays the game once (preview,
+  `LOADING_MOVE_MS`); the walkthrough auto-begins when analysis + preview are both done.
+  Playing auto-advances at `SPEED_MS[1..4]` and **auto-pauses on mistake/blunder/missed_mate**
+  (toggle). Cache hits skip the preview. Timers live in `GameReview` effects (read fresh
+  state via `getState()`); the store actions are pure and unit-tested.
+- `ReviewBoard` now **animates** (opt-in `lastMove` prop → `usePieceTracking` + a 350 ms
+  slide), reusing the main board's animation path. Keyboard: space, ←/→, Home/End, Esc.
+- `WalkthroughCard` is the focus (score, label, cp loss, better move + line; red blunder
+  variant with Continue); the eval graph is demoted into a `<details>` and the move list
+  stays compact + click-to-jump.
+
+### Arrow sizing — one file: `src/board/arrowStyle.ts`
+
+All three arrow types (review best/played, MCTS visit-weighted, right-click) read sizing
+from the `ARROW` constant — **edit it to retune arrows app-wide**. Colors stay theme-driven
+in CSS; only width/opacity/head geometry live in `arrowStyle.ts`. Slimmed in 5.5: line
+`0.16 → 0.10`, arrowhead `0.34/0.20 → 0.20/0.12`, opacity `0.85 → 0.72`; MCTS keeps its
+thickness _ratio_ (`base + weight·scale`, both scaled down). `geometry.ts` reads the head
+size; `Board.tsx`/`ReviewBoard.tsx` apply width+opacity inline from `ARROW`.
+
 ## Environment
 
 Node is installed per-user under `~/.local` (no root on this machine) and exposed

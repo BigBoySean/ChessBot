@@ -1,59 +1,105 @@
 import { useEffect, useMemo } from 'react';
 import type { Square } from '@/game/types';
 import { toAnnotatedPgn } from '@/analysis';
-import { useReview } from '@/store/reviewStore';
+import { LOADING_MOVE_MS, SPEED_MS, useReview } from '@/store/reviewStore';
+import { useSettings } from '@/store/settingsStore';
 import { useUi } from '@/store/uiStore';
 import { downloadText } from '@/lib/clipboard';
 import { ReviewBoard, type ReviewArrow } from '@/board/ReviewBoard';
 import { EvalGraph } from './EvalGraph';
 import { MoveAnnotationList } from './MoveAnnotationList';
 import { ReviewControls } from './ReviewControls';
+import { WalkthroughCard } from './WalkthroughCard';
 import { CLASSIFICATION_META } from './reviewClassification';
 import { Button } from './Button';
 import { Icon } from './icons';
 
 const SUMMARY_ORDER = ['blunder', 'mistake', 'inaccuracy', 'best'] as const;
 
-/** Full-screen game review: board + eval graph + annotated move list. */
+/** Guided, narrated game review: a loading preview while Stockfish analyzes, then
+ *  an auto-playing walkthrough with per-move scores. */
 export function GameReview() {
   const open = useReview((s) => s.open);
   const status = useReview((s) => s.status);
   const positions = useReview((s) => s.positions);
+  const lastMoves = useReview((s) => s.lastMoves);
   const moves = useReview((s) => s.moves);
   const evalSamples = useReview((s) => s.evalSamples);
   const ply = useReview((s) => s.ply);
   const view = useReview((s) => s.view);
+  const walk = useReview((s) => s.walk);
+  const previewActive = useReview((s) => s.previewActive);
   const progress = useReview((s) => s.progress);
   const error = useReview((s) => s.error);
   const stale = useReview((s) => s.stale);
-  const status_done = useReview((s) => s.status === 'done');
-  const gotoPly = useReview((s) => s.gotoPly);
-  const step = useReview((s) => s.step);
-  const cancel = useReview((s) => s.cancel);
   const reanalyze = useReview((s) => s.reanalyze);
+  const jumpToMove = useReview((s) => s.jumpToMove);
   const closeReview = useReview((s) => s.closeReview);
   const showToast = useUi((s) => s.showToast);
 
-  const exportPgn = () => {
-    if (moves.length === 0) return;
-    downloadText('review.pgn', toAnnotatedPgn(moves), 'application/x-chess-pgn');
-    showToast('Annotated PGN exported');
-  };
+  const reviewSpeed = useSettings((s) => s.reviewSpeed);
+  const pauseOnMistakes = useSettings((s) => s.reviewPauseOnMistakes);
 
+  // --- loading preview auto-play (one move every LOADING_MOVE_MS) ---
+  useEffect(() => {
+    if (!previewActive) return;
+    const id = setInterval(() => useReview.getState().previewStep(), LOADING_MOVE_MS);
+    return () => clearInterval(id);
+  }, [previewActive]);
+
+  // --- begin the walkthrough once analysis is done and the preview has finished ---
+  useEffect(() => {
+    if (status === 'done' && !previewActive && walk === 'idle') {
+      useReview.getState().beginWalkthrough();
+    }
+  }, [status, previewActive, walk]);
+
+  // --- walkthrough playback timer ---
+  useEffect(() => {
+    if (walk !== 'playing') return;
+    const id = setInterval(
+      () => useReview.getState().advance(pauseOnMistakes),
+      SPEED_MS[reviewSpeed],
+    );
+    return () => clearInterval(id);
+  }, [walk, reviewSpeed, pauseOnMistakes]);
+
+  // --- keyboard shortcuts ---
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeReview();
-      else if (e.key === 'ArrowLeft') step(-1);
-      else if (e.key === 'ArrowRight') step(1);
+      const r = useReview.getState();
+      switch (e.key) {
+        case ' ':
+          e.preventDefault();
+          r.togglePlay();
+          break;
+        case 'ArrowRight':
+          r.stepForward();
+          break;
+        case 'ArrowLeft':
+          r.stepBack();
+          break;
+        case 'Home':
+          r.restart();
+          break;
+        case 'End':
+          r.toEnd();
+          break;
+        case 'Escape':
+          r.closeReview();
+          break;
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, closeReview, step]);
+  }, [open]);
 
-  const current = moves[ply]; // the move decided from the shown position
+  const current = ply >= 1 ? moves[ply - 1] : undefined;
+  const loading = walk === 'idle' && status !== 'error';
+
   const arrows = useMemo<ReviewArrow[]>(() => {
-    if (!current) return [];
+    if (loading || !current) return [];
     const out: ReviewArrow[] = [];
     const bestUci = view === 'bot' ? current.botView?.bestMove : current.bestMove;
     if (bestUci && bestUci !== current.uci) {
@@ -69,7 +115,7 @@ export function GameReview() {
       kind: 'played',
     });
     return out;
-  }, [current, view]);
+  }, [loading, current, view]);
 
   const summary = useMemo(() => {
     const tally = (color: 'w' | 'b') => {
@@ -84,6 +130,9 @@ export function GameReview() {
   if (!open) return null;
 
   const fen = positions[ply] ?? positions[0] ?? '';
+  const lastMove = ply >= 1 ? (lastMoves[ply - 1] ?? null) : null;
+  const total = positions.length - 1;
+  const walkPct = total > 0 ? (ply / total) * 100 : 0;
 
   return (
     <div className="review-overlay" role="dialog" aria-modal="true" aria-label="Game review">
@@ -92,22 +141,12 @@ export function GameReview() {
         <SummaryBadges title="White" counts={summary.white} />
         <SummaryBadges title="Black" counts={summary.black} />
         <div className="review-top__spacer" />
-        {status === 'analyzing' && (
-          <div className="review-progress">
-            Analyzing {progress.done}/{progress.total}…
-            <div className="review-progress__bar">
-              <div
-                className="review-progress__fill"
-                style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }}
-              />
-            </div>
-            <Button variant="ghost" onClick={cancel}>
-              Cancel
-            </Button>
-          </div>
-        )}
-        {status_done && moves.length > 0 && (
-          <Button variant="ghost" onClick={exportPgn} aria-label="Export annotated PGN">
+        {status === 'done' && moves.length > 0 && (
+          <Button
+            variant="ghost"
+            onClick={() => exportPgn(moves, showToast)}
+            aria-label="Export annotated PGN"
+          >
             <Icon name="download" /> PGN
           </Button>
         )}
@@ -128,38 +167,64 @@ export function GameReview() {
 
       <div className="review-body">
         <div className="review-board-col">
-          <ReviewBoard fen={fen} orientation="white" arrows={arrows} />
+          <ReviewBoard fen={fen} orientation="white" arrows={arrows} lastMove={lastMove} />
         </div>
+
         <div className="review-side-col">
-          <EvalGraph
-            samples={evalSamples}
-            moves={moves}
-            currentPly={ply}
-            view={view}
-            onJump={gotoPly}
-          />
-          {current && (
-            <div className="review-detail">
-              <span
-                className={`annot-badge annot-badge--${CLASSIFICATION_META[current.classification].tone}`}
-              >
-                {CLASSIFICATION_META[current.classification].symbol}
-              </span>
-              <span className="review-detail__san">{current.san}</span>
-              <span className="review-detail__label">
-                {CLASSIFICATION_META[current.classification].label}
-              </span>
-              {current.bestSan && current.bestMove !== current.uci && (
-                <span className="review-detail__best">best: {current.bestSan}</span>
-              )}
+          {loading ? (
+            <div className="review-loading">
+              <div className="review-loading__title">Analyzing your game…</div>
+              <div className="review-loading__sub">
+                {status === 'done' ? 'Almost ready' : `Move ${progress.done} of ${progress.total}`}
+              </div>
+              <div className="review-progress__bar">
+                <div
+                  className="review-progress__fill"
+                  style={{
+                    width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%`,
+                  }}
+                />
+              </div>
+              <div className="review-loading__hint">Click a move to start scrubbing.</div>
             </div>
+          ) : (
+            <>
+              <WalkthroughCard />
+              <div className="walk-progress">
+                <div className="walk-progress__bar">
+                  <div className="walk-progress__fill" style={{ width: `${walkPct}%` }} />
+                </div>
+                <span className="walk-progress__label">
+                  {ply}/{total}
+                </span>
+              </div>
+              <ReviewControls />
+              <details className="review-graph-wrap">
+                <summary>Evaluation graph</summary>
+                <EvalGraph
+                  samples={evalSamples}
+                  moves={moves}
+                  currentPly={ply}
+                  view={view}
+                  onJump={jumpToMove}
+                />
+              </details>
+            </>
           )}
-          <ReviewControls />
-          <MoveAnnotationList moves={moves} currentPly={ply} onSelect={gotoPly} />
+          <MoveAnnotationList moves={moves} currentPly={ply} onSelect={jumpToMove} />
         </div>
       </div>
     </div>
   );
+}
+
+function exportPgn(
+  moves: Parameters<typeof toAnnotatedPgn>[0],
+  showToast: (m: string) => void,
+): void {
+  if (moves.length === 0) return;
+  downloadText('review.pgn', toAnnotatedPgn(moves), 'application/x-chess-pgn');
+  showToast('Annotated PGN exported');
 }
 
 function SummaryBadges({ title, counts }: { title: string; counts: Record<string, number> }) {
