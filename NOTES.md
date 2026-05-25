@@ -381,6 +381,26 @@ multi-threaded lite build loads, depth-18 analysis is ~0.7 s, mate-in-2 → `mat
 - Centipawns are kept **side-to-move POV** (UCI native). Mates normalize to `±(10000 − plies)`
   with the `mate` distance preserved separately.
 
+### Review engine & classification (5.2)
+
+- `classifyMove.ts` and `cpToWinrate.ts` are pure and fully unit-tested. Classification
+  works in **White-POV** centipawns; the mover's loss is `before − after` for White and
+  `after − before` for Black (sign flip is the whole subtlety). Overrides, in order:
+  `only_move` (forced, never a blunder) → `book` → `missed_mate` (had a forced mate, has
+  none after) → cp-loss tiers.
+- `reviewEngine.ts` takes its engine through injected `analyze`/`botAnalyze` callbacks, so
+  it's decoupled from the worker and testable with a mock (orchestration) **and** with real
+  node-loaded Stockfish (the integration test reviews scholar's mate and confirms the
+  blunder). It evaluates every position once, converts each to White POV, and derives each
+  move's loss from consecutive positions.
+- **Terminal positions** are scored without the engine (checkmate = mated side at `−MATE`,
+  stalemate/draw = 0); a move that **delivers** mate is short-circuited to `best` (avoids the
+  "mate 0" eval making the mating move look like a giant loss).
+- Book detection is a **heuristic** pending Phase 6's opening tree: first _N_ plies while the
+  eval stays balanced (|cp| < 100, no mate) — so it never mislabels an early blunder as book.
+- The compare-engines view stores the NN's value-head (White POV) + MCTS visit counts per
+  position alongside Stockfish, so the UI toggle is instant.
+
 ## Environment
 
 Node is installed per-user under `~/.local` (no root on this machine) and exposed
