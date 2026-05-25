@@ -335,6 +335,52 @@ profile writes (player model, position memory) go through the same repositories.
 A headless Firefox/Marionette boot check confirms the app still mounts with the new panel
 and controllers (the persistence singleton now also runs on the main thread at import).
 
+## Phase 5 — game review with Stockfish-WASM
+
+The review engine is **Stockfish**, used purely as an objective oracle — entirely separate
+from the playing bot (the NN). Two workers, two engines, no shared code path.
+
+### Engine package & builds
+
+- `stockfish` (nmrugg) **pinned at 18.0.7** — actively maintained NNUE builds, works in both
+  Node and the browser. We ship the **lite** builds (~7 MB) not the full ones (~108 MB):
+  far stronger than any human and a sane download. `stockfish.wasm` (2022) and
+  `lila-stockfish-web` (lichess-specific glue) were the rejected alternatives.
+- The engine files are copied from `node_modules/stockfish/bin` into `public/stockfish/` by a
+  Vite plugin (`stockfishAssets` in `vite.config.ts`) at dev/build start. They're large
+  regenerable binaries → **gitignored**, pinned via package.json (mirrors how only
+  `model-best/` ships for the NN).
+
+### Cross-origin isolation (required for multi-threaded SAB)
+
+The multi-threaded engine needs `SharedArrayBuffer`, which needs the document to be
+**cross-origin isolated**. Vite dev + preview send:
+
+```
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+```
+
+**Production deployments MUST send these two headers** on the app's HTML (and the Phase 6
+service worker must preserve them) or Stockfish silently falls back to single-threaded.
+Verified in headless Firefox: with the headers, `crossOriginIsolated === true`, the
+multi-threaded lite build loads, depth-18 analysis is ~0.7 s, mate-in-2 → `mate: 2`.
+
+### Worker architecture
+
+- `src/workers/stockfish.worker.ts` is the bridge: it spawns the raw engine file as a
+  **nested** Web Worker (the nmrugg build behaves as a UCI worker on its own) and translates
+  UCI text ↔ the typed protocol (`init`/`analyze`/`stop`/`multipv` → `ready`/`analysis`/`info`).
+  All UCI parsing lives in the pure, unit-tested `src/analysis/uci.ts`.
+- It prefers the multi-threaded lite build, **falling back to single-threaded** if init fails
+  (e.g. not cross-origin isolated). Selection is by `crossOriginIsolated && SharedArrayBuffer`.
+- Engine URLs are computed from `BASE_URL` on the main thread and passed in, so the nested
+  worker resolves correctly under our relative `base: './'`.
+- `src/analysis/stockfishClient.ts` mirrors `EngineClient` (lazy worker, promise-per-id);
+  feature code never messages the worker directly.
+- Centipawns are kept **side-to-move POV** (UCI native). Mates normalize to `±(10000 − plies)`
+  with the `mate` distance preserved separately.
+
 ## Environment
 
 Node is installed per-user under `~/.local` (no root on this machine) and exposed

@@ -47,3 +47,7 @@ coverage/
 
 # TS build info
 *.tsbuildinfo
+
+# Stockfish-WASM engine builds — copied from the pinned npm package at build
+# time (large binaries, regenerable). See vite.config.ts stockfishAssets().
+public/stockfish/

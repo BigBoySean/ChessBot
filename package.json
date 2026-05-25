@@ -33,6 +33,7 @@
     "idb": "^8.0.3",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
+    "stockfish": "18.0.7",
     "zustand": "^5.0.13"
   },
   "devDependencies": {
