@@ -401,6 +401,22 @@ multi-threaded lite build loads, depth-18 analysis is ~0.7 s, mate-in-2 → `mat
 - The compare-engines view stores the NN's value-head (White POV) + MCTS visit counts per
   position alongside Stockfish, so the UI toggle is instant.
 
+### Review UI (5.3)
+
+- A `useReview` store owns the session (status, positions per ply, partial moves/samples,
+  current ply, engine view, depth mode) and drives `reviewGame` with `getStockfish().analyze`
+  (+ optional `getEngine()` bot analysis). Partial results stream in via `onPartial`, so the
+  user can scrub while later moves are still analyzing; depth toggle re-runs.
+- `ReviewBoard` is a **read-only** board reusing the same SVG/`Piece` primitives + CSS as the
+  interactive board but with zero game-store coupling, so review never disturbs live play.
+  Navigation is by **decision point**: at ply _p_ it shows the position before move _p_ with the
+  played move and the engine's best as arrows.
+- `EvalGraph` is a normalized-viewBox SVG (White POV, clamped ±5 pawns) — mistakes/blunders
+  show as colored dots; click anywhere (or a dot) jumps. Mobile falls to a single column.
+- Entry points: "Review this game" in the moves panel and a past-games picker in the profile
+  panel (over `GameRepository`). Verified end-to-end in headless Firefox: reviewing scholar's
+  mate flags `Nf6` as a blunder and the mate as best, with the eval graph rendered.
+
 ## Environment
 
 Node is installed per-user under `~/.local` (no root on this machine) and exposed

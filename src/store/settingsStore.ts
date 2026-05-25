@@ -23,6 +23,13 @@ interface SettingsState {
   /** Let the bot adapt to your play (activates after 10 games). */
   personalizeBot: boolean;
 
+  /** Game-review defaults. */
+  reviewDepth: 'fast' | 'deep';
+  /** Pre-compute the bot's view during review (extra compute). */
+  reviewBotView: boolean;
+  /** Automatically review a game when it finishes. */
+  autoReview: boolean;
+
   /** Last new-game choices, restored in the modal. */
   lastMode: GameMode;
   lastDifficulty: Difficulty;
@@ -37,6 +44,9 @@ interface SettingsState {
   toggleEvalBar: () => void;
   toggleBotArrows: () => void;
   togglePersonalize: () => void;
+  setReviewDepth: (d: 'fast' | 'deep') => void;
+  toggleReviewBotView: () => void;
+  toggleAutoReview: () => void;
   rememberGameSetup: (s: {
     mode: GameMode;
     difficulty: Difficulty;
@@ -56,6 +66,9 @@ export const useSettings = create<SettingsState>()(
       showEvalBar: true,
       showBotArrows: false,
       personalizeBot: true,
+      reviewDepth: 'fast',
+      reviewBotView: false,
+      autoReview: false,
 
       lastMode: 'human',
       lastDifficulty: 'casual',
@@ -70,9 +83,12 @@ export const useSettings = create<SettingsState>()(
       toggleEvalBar: () => set((s) => ({ showEvalBar: !s.showEvalBar })),
       toggleBotArrows: () => set((s) => ({ showBotArrows: !s.showBotArrows })),
       togglePersonalize: () => set((s) => ({ personalizeBot: !s.personalizeBot })),
+      setReviewDepth: (reviewDepth) => set({ reviewDepth }),
+      toggleReviewBotView: () => set((s) => ({ reviewBotView: !s.reviewBotView })),
+      toggleAutoReview: () => set((s) => ({ autoReview: !s.autoReview })),
       rememberGameSetup: ({ mode, difficulty, colorChoice }) =>
         set({ lastMode: mode, lastDifficulty: difficulty, lastColorChoice: colorChoice }),
     }),
-    { name: 'chessbot-settings', version: 3 },
+    { name: 'chessbot-settings', version: 4 },
   ),
 );

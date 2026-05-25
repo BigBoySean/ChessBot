@@ -1,11 +1,23 @@
 import { Fragment, useEffect, useRef } from 'react';
 import { useGame } from '@/store/gameStore';
+import { useSettings } from '@/store/settingsStore';
+import { useReview } from '@/store/reviewStore';
+import { Button } from './Button';
+import { Icon } from './icons';
 
 export function MoveHistory() {
   const history = useGame((s) => s.history);
   const ply = useGame((s) => s.ply);
   const goToPly = useGame((s) => s.goToPly);
+  const game = useGame((s) => s.game);
+  const startReview = useReview((s) => s.startReview);
   const listRef = useRef<HTMLDivElement>(null);
+
+  const review = () =>
+    startReview(game.toPgn(), {
+      includeBotView: useSettings.getState().reviewBotView,
+      depthMode: useSettings.getState().reviewDepth,
+    });
 
   useEffect(() => {
     const active = listRef.current?.querySelector('.move-cell--active');
@@ -18,6 +30,11 @@ export function MoveHistory() {
       {history.length === 0 ? (
         <div className="move-list--empty">No moves yet.</div>
       ) : (
+        <Button onClick={review} style={{ width: '100%', marginBottom: 8 }}>
+          <Icon name="first" /> Review this game
+        </Button>
+      )}
+      {history.length > 0 && (
         <div className="move-list" ref={listRef}>
           {Array.from({ length: Math.ceil(history.length / 2) }, (_, r) => {
             const i = r * 2;

@@ -17,6 +17,7 @@ import { PersistenceController } from './PersistenceController';
 import { ProfilePanel } from './ProfilePanel';
 import { NewGameModal } from './NewGameModal';
 import { ResignModal } from './ResignModal';
+import { GameReview } from './GameReview';
 
 export function Layout() {
   const orientation = useGame((s) => s.orientation);
@@ -57,6 +58,7 @@ export function Layout() {
       </main>
       {newGameOpen && <NewGameModal onClose={closeNewGame} />}
       <ResignModal />
+      <GameReview />
     </div>
   );
 }

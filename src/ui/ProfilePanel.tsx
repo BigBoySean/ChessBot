@@ -7,6 +7,7 @@ import { useUi } from '@/store/uiStore';
 import { downloadText } from '@/lib/clipboard';
 import { Button } from './Button';
 import { Icon } from './icons';
+import { ReviewGamesButton } from './ReviewGamesButton';
 
 const ACTIVATION_GAMES = 10;
 
@@ -84,6 +85,10 @@ export function ProfilePanel() {
         />
         <Stat label="Base model gen" value={String(stats?.modelGeneration ?? 0)} />
         <Stat label="Games in history" value={String(stats?.gamesStored ?? 0)} />
+      </div>
+
+      <div style={{ marginTop: 8 }}>
+        <ReviewGamesButton />
       </div>
 
       <div className="btn-grid" style={{ marginTop: 8 }}>
