@@ -69,10 +69,19 @@ interface ReviewStore {
   walk: WalkState;
   /** The loading-state board preview is auto-playing through the game. */
   previewActive: boolean;
+  /** The human's color in the reviewed game (for coach phrasing). */
+  humanColor: 'white' | 'black';
+  /** Stable key for this game (game id or PGN hash) — used for review + chat caches. */
+  cacheKey: string | null;
 
   startReview: (
     pgn: string,
-    opts?: { gameId?: string; includeBotView?: boolean; depthMode?: DepthMode },
+    opts?: {
+      gameId?: string;
+      includeBotView?: boolean;
+      depthMode?: DepthMode;
+      humanColor?: 'white' | 'black';
+    },
   ) => void;
   reanalyze: () => void;
   cancel: () => void;
@@ -130,6 +139,7 @@ export const useReview = create<ReviewStore>()((set, get) => {
     gameId: string | null,
     depthMode: DepthMode,
     includeBotView: boolean,
+    humanColor: 'white' | 'black',
     force = false,
   ) {
     abortCtrl?.abort();
@@ -156,6 +166,8 @@ export const useReview = create<ReviewStore>()((set, get) => {
       fromCache: false,
       walk: 'idle',
       previewActive: true, // loading preview plays while Stockfish analyzes
+      humanColor,
+      cacheKey,
     });
 
     // Cache: instant load if a stored review exists. No analysis wait → no preview;
@@ -249,6 +261,8 @@ export const useReview = create<ReviewStore>()((set, get) => {
     fromCache: false,
     walk: 'idle',
     previewActive: false,
+    humanColor: 'white',
+    cacheKey: null,
 
     startReview: (pgn, opts = {}) =>
       void run(
@@ -256,11 +270,12 @@ export const useReview = create<ReviewStore>()((set, get) => {
         opts.gameId ?? null,
         opts.depthMode ?? get().depthMode,
         opts.includeBotView ?? false,
+        opts.humanColor ?? 'white',
       ),
 
     reanalyze: () => {
-      const { pgn, gameId, depthMode, includeBotView } = get();
-      if (pgn) void run(pgn, gameId, depthMode, includeBotView, true);
+      const { pgn, gameId, depthMode, includeBotView, humanColor } = get();
+      if (pgn) void run(pgn, gameId, depthMode, includeBotView, humanColor, true);
     },
 
     cancel: () => {
@@ -322,8 +337,8 @@ export const useReview = create<ReviewStore>()((set, get) => {
       set({ view: v });
     },
     setDepthMode: (m) => {
-      const { pgn, gameId, includeBotView } = get();
-      if (pgn) void run(pgn, gameId, m, includeBotView, true);
+      const { pgn, gameId, includeBotView, humanColor } = get();
+      if (pgn) void run(pgn, gameId, m, includeBotView, humanColor, true);
       else set({ depthMode: m });
     },
   };

@@ -22,6 +22,7 @@ export const STORE = {
   positionMemory: 'position-memory',
   settings: 'settings',
   reviews: 'reviews',
+  chat: 'chat',
 } as const;
 export type StoreName = (typeof STORE)[keyof typeof STORE];
 
@@ -32,6 +33,7 @@ export const SCHEMA_VERSION = {
   [STORE.positionMemory]: 1,
   [STORE.settings]: 1,
   [STORE.reviews]: 1,
+  [STORE.chat]: 1,
 } as const;
 
 // ---- Record shapes -------------------------------------------------------
@@ -92,6 +94,11 @@ export interface ReviewRecord extends BaseRecord {
   engine: string;
   reviewSchemaVersion: number;
   review: unknown;
+}
+
+/** Coach chat history for a game (device-local; never synced). id = game id. */
+export interface ChatRecord extends BaseRecord {
+  messages: { role: 'user' | 'assistant'; content: string }[];
 }
 
 // ---- Repository contract -------------------------------------------------

@@ -6,6 +6,7 @@ import { PlayerModelRepository } from './repositories/playerModelRepository';
 import { PositionMemoryRepository } from './repositories/positionMemoryRepository';
 import { SettingsRepository } from './repositories/settingsRepository';
 import { ReviewRepository } from './repositories/reviewRepository';
+import { ChatRepository } from './repositories/chatRepository';
 
 /** IndexedDB in the browser/worker; in-memory elsewhere (tests, SSR). */
 const backend: StorageBackend = indexedDbAvailable() ? new IndexedDbBackend() : new MemoryBackend();
@@ -22,6 +23,7 @@ export const repositories = {
   positionMemory: new PositionMemoryRepository(backend),
   settings: new SettingsRepository(backend),
   reviews: new ReviewRepository(backend),
+  chat: new ChatRepository(backend),
 } as const;
 
 export type Repositories = typeof repositories;
@@ -33,6 +35,7 @@ export { PlayerModelRepository, PLAYER_MODEL_ID } from './repositories/playerMod
 export { PositionMemoryRepository } from './repositories/positionMemoryRepository';
 export { SettingsRepository } from './repositories/settingsRepository';
 export { ReviewRepository } from './repositories/reviewRepository';
+export { ChatRepository } from './repositories/chatRepository';
 export { BaseRepository } from './repositories/repository';
 export { MemoryBackend } from './backends/memory';
 export type { StorageBackend } from './backends/types';

@@ -10,7 +10,10 @@ import { EvalGraph } from './EvalGraph';
 import { MoveAnnotationList } from './MoveAnnotationList';
 import { ReviewControls } from './ReviewControls';
 import { WalkthroughCard } from './WalkthroughCard';
+import { CoachExplanation } from './CoachExplanation';
+import { CoachChat } from './CoachChat';
 import { CLASSIFICATION_META } from './reviewClassification';
+import { useCoach } from '@/store/coachStore';
 import { Button } from './Button';
 import { Icon } from './icons';
 
@@ -39,6 +42,8 @@ export function GameReview() {
 
   const reviewSpeed = useSettings((s) => s.reviewSpeed);
   const pauseOnMistakes = useSettings((s) => s.reviewPauseOnMistakes);
+  const chatOpen = useCoach((s) => s.chatOpen);
+  const setChatOpen = useCoach((s) => s.setChatOpen);
 
   // --- loading preview auto-play (one move every LOADING_MOVE_MS) ---
   useEffect(() => {
@@ -63,6 +68,11 @@ export function GameReview() {
     );
     return () => clearInterval(id);
   }, [walk, reviewSpeed, pauseOnMistakes]);
+
+  // Close the chat panel whenever the review itself closes.
+  useEffect(() => {
+    if (!open) setChatOpen(false);
+  }, [open, setChatOpen]);
 
   // --- keyboard shortcuts ---
   useEffect(() => {
@@ -187,6 +197,8 @@ export function GameReview() {
               </div>
               <div className="review-loading__hint">Click a move to start scrubbing.</div>
             </div>
+          ) : chatOpen ? (
+            <CoachChat />
           ) : (
             <>
               <WalkthroughCard />
@@ -198,7 +210,11 @@ export function GameReview() {
                   {ply}/{total}
                 </span>
               </div>
+              <CoachExplanation />
               <ReviewControls />
+              <Button variant="ghost" onClick={() => setChatOpen(true)} style={{ width: '100%' }}>
+                💬 Chat with coach
+              </Button>
               <details className="review-graph-wrap">
                 <summary>Evaluation graph</summary>
                 <EvalGraph
@@ -209,9 +225,10 @@ export function GameReview() {
                   onJump={jumpToMove}
                 />
               </details>
+              <MoveAnnotationList moves={moves} currentPly={ply} onSelect={jumpToMove} />
             </>
           )}
-          <MoveAnnotationList moves={moves} currentPly={ply} onSelect={jumpToMove} />
+          {loading && <MoveAnnotationList moves={moves} currentPly={ply} onSelect={jumpToMove} />}
         </div>
       </div>
     </div>

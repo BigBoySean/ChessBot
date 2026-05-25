@@ -471,6 +471,36 @@ the polygon `fill` only (the MCTS/right-click polygons were always fill-only, so
 fine). Verified by rendered screenshots (desktop + 380px mobile), not just attribute checks —
 attribute assertions missed it because the `stroke-width` _attribute_ was never the problem.
 
+## Phase 5.6 — LLM chess coach (Groq, grounded)
+
+**Grounded generation, not hallucination.** The LLM never analyzes chess; it narrates a
+deterministic, structured `ChessContext` we build from Stockfish + chess.js + our motif
+detectors. Every prompt carries the facts; the system prompt forbids inventing any. The
+grounding layer is built and unit-tested _before_ any LLM call (the order that matters).
+
+- **Tactical detectors** (`src/coach/tactics/`, pure): hanging/fork/pin/skewer/discovered/
+  scholar's-mate/back-rank. chess.js `attackers(square,color)` gives attackers+defenders and
+  "piece P attacks enemy E iff P ∈ attackers(E)"; pins/skewers/discovered need manual
+  ray-casting from sliders (attackers can't see past the front piece). 30 tests over known FENs.
+- **Openings**: lichess `chess-openings` (CC0) built into `public/data/eco.json` (~3700 lines,
+  via `scripts/build-eco.mjs`; **committed** so builds are offline/self-contained). Longest
+  SAN-prefix match; lazy-loaded only when the coach is used.
+- **Context builder** replays the cached `ReviewResult`'s SAN list to exact FENs (the result
+  has no FENs), then attaches evals, classification, best move, motifs before/after, hanging
+  pieces, and opening. <50ms.
+- **Groq client** (`groqClient.ts`): OpenAI-compatible streaming (SSE), 429/5xx exponential
+  backoff (×3), typed friendly errors. The key travels ONLY in the `Authorization` header to
+  api.groq.com and is **never logged**. It lives in its own `localStorage` item
+  (`chessbot-groq-key`) — never in the IndexedDB sync layer, never in the persisted settings.
+- **Coach UI**: auto-explains on a flagged-move auto-pause (streams into a card under the
+  walkthrough); position-aware free-form chat persisted per game (`ChatRepository`, IDB
+  `DB_VERSION` 3, device-local, last-10-turn cap); a tiny dependency-free markdown renderer.
+  The app stays fully usable with no key / coach disabled / API failure (graceful inline errors).
+- **Verification**: grounding is unit-tested (the prompt provably contains the scholar's-mate
+  motif, f7, the better move). The full UI pipeline (key entry → streaming client → card +
+  chat render) is verified headless by **stubbing the api.groq.com fetch**. The one thing that
+  needs a real key is LLM _output quality_ (5.6.5) — a manual check the user runs with their key.
+
 ## Environment
 
 Node is installed per-user under `~/.local` (no root on this machine) and exposed

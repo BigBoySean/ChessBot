@@ -15,6 +15,7 @@ import { HintPanel } from './HintPanel';
 import { BotController } from './BotController';
 import { PersistenceController } from './PersistenceController';
 import { ProfilePanel } from './ProfilePanel';
+import { CoachSettings } from './CoachSettings';
 import { NewGameModal } from './NewGameModal';
 import { ResignModal } from './ResignModal';
 import { GameReview } from './GameReview';
@@ -52,6 +53,7 @@ export function Layout() {
           <HintPanel />
           <MoveHistory />
           <ProfilePanel />
+          <CoachSettings />
           <ImportExportPanel />
           <SettingsPanel />
         </aside>
