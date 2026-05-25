@@ -11,10 +11,14 @@ export function SettingsPanel() {
   const showLegalMoves = useSettings((s) => s.showLegalMoves);
   const animations = useSettings((s) => s.animations);
   const soundEnabled = useSettings((s) => s.soundEnabled);
+  const showEvalBar = useSettings((s) => s.showEvalBar);
+  const showBotArrows = useSettings((s) => s.showBotArrows);
   const toggleCoordinates = useSettings((s) => s.toggleCoordinates);
   const toggleLegalMoves = useSettings((s) => s.toggleLegalMoves);
   const toggleAnimations = useSettings((s) => s.toggleAnimations);
   const toggleSound = useSettings((s) => s.toggleSound);
+  const toggleEvalBar = useSettings((s) => s.toggleEvalBar);
+  const toggleBotArrows = useSettings((s) => s.toggleBotArrows);
 
   return (
     <div className="panel">
@@ -57,6 +61,8 @@ export function SettingsPanel() {
       <Toggle label="Legal move hints" checked={showLegalMoves} onChange={toggleLegalMoves} />
       <Toggle label="Animations" checked={animations} onChange={toggleAnimations} />
       <Toggle label="Sound" checked={soundEnabled} onChange={toggleSound} />
+      <Toggle label="Eval bar (vs bot)" checked={showEvalBar} onChange={toggleEvalBar} />
+      <Toggle label="Bot move arrows" checked={showBotArrows} onChange={toggleBotArrows} />
     </div>
   );
 }

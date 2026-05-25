@@ -20,6 +20,11 @@
     "data:encode": "npm run build:scripts && node dist-scripts/scripts/encode-dataset.js",
     "train": "npm run build:scripts && node dist-scripts/scripts/supervised-train.js",
     "ml:sanity": "npm run build:scripts && node dist-scripts/scripts/sanity-predict.js",
+    "ml:matetest": "npm run build:scripts && node dist-scripts/scripts/mate-test.js",
+    "self-play": "npm run build:scripts && node dist-scripts/scripts/self-play.js",
+    "rl-train": "npm run build:scripts && node dist-scripts/scripts/rl-train.js",
+    "evaluate": "npm run build:scripts && node dist-scripts/scripts/evaluate.js",
+    "train:loop": "npm run build:scripts && node dist-scripts/scripts/train-loop.js",
     "prepare": "husky"
   },
   "dependencies": {

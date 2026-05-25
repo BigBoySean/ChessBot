@@ -10,6 +10,17 @@ import type {
 } from '@/game/types';
 import type { Orientation } from '@/lib/squares';
 import type { SoundCue } from '@/lib/sound';
+import type { Difficulty } from '@/ml/bot/difficulty';
+
+export type GameMode = 'human' | 'bot';
+
+export interface StartGameConfig {
+  mode: GameMode;
+  /** The color the bot plays (only used in bot mode). */
+  botColor?: Color;
+  difficulty?: Difficulty;
+  fen?: string;
+}
 
 export interface Premove {
   from: Square;
@@ -39,12 +50,20 @@ interface GameStore extends GameDerived {
   /** Latest sound to play; `id` increments so effects can react to repeats. */
   soundCue: { cue: SoundCue; id: number } | null;
 
+  mode: GameMode;
+  /** In bot mode, the color the bot plays; null in human mode. */
+  botColor: Color | null;
+  difficulty: Difficulty;
+  /** Increments on every new/loaded game so controllers can reset cleanly. */
+  gameId: number;
+
   playMove: (input: MoveInput) => boolean;
   undo: () => void;
   redo: () => void;
   goToPly: (n: number) => void;
   goToStart: () => void;
   goToEnd: () => void;
+  startGame: (config: StartGameConfig) => void;
   newGame: (fen?: string) => void;
   resign: (color: Color) => void;
   agreeDraw: () => void;
@@ -58,6 +77,7 @@ interface GameStore extends GameDerived {
 
 let soundId = 0;
 const nextSound = (cue: SoundCue) => ({ cue, id: ++soundId });
+let gameCounter = 0;
 
 function derive(game: ChessGame): GameDerived {
   return {
@@ -92,6 +112,10 @@ export const useGame = create<GameStore>()((set, get) => {
     orientation: 'white',
     premove: null,
     soundCue: null,
+    mode: 'human',
+    botColor: null,
+    difficulty: 'casual',
+    gameId: 0,
     ...derive(initial),
 
     playMove: (input) => {
@@ -139,9 +163,35 @@ export const useGame = create<GameStore>()((set, get) => {
       set({ ...derive(game) });
     },
 
+    startGame: (config) => {
+      const game = config.fen ? ChessGame.fromFen(config.fen) : new ChessGame();
+      const botColor = config.mode === 'bot' ? (config.botColor ?? 'b') : null;
+      // Orient the board so the human sits at the bottom.
+      const orientation: Orientation = botColor === 'w' ? 'black' : 'white';
+      set({
+        game,
+        premove: null,
+        mode: config.mode,
+        botColor,
+        difficulty: config.difficulty ?? get().difficulty,
+        orientation,
+        gameId: ++gameCounter,
+        ...derive(game),
+        soundCue: nextSound('start'),
+      });
+    },
+
     newGame: (fen) => {
       const game = fen ? ChessGame.fromFen(fen) : new ChessGame();
-      set({ game, premove: null, ...derive(game), soundCue: nextSound('start') });
+      set({
+        game,
+        premove: null,
+        mode: 'human',
+        botColor: null,
+        gameId: ++gameCounter,
+        ...derive(game),
+        soundCue: nextSound('start'),
+      });
     },
 
     resign: (color) => {
@@ -165,7 +215,14 @@ export const useGame = create<GameStore>()((set, get) => {
     loadPgn: (pgn) => {
       try {
         const game = ChessGame.fromPgn(pgn);
-        set({ game, premove: null, ...derive(game) });
+        set({
+          game,
+          premove: null,
+          mode: 'human',
+          botColor: null,
+          gameId: ++gameCounter,
+          ...derive(game),
+        });
         return true;
       } catch {
         return false;
@@ -175,7 +232,15 @@ export const useGame = create<GameStore>()((set, get) => {
     loadFen: (fen) => {
       try {
         const game = ChessGame.fromFen(fen);
-        set({ game, premove: null, ...derive(game), soundCue: nextSound('start') });
+        set({
+          game,
+          premove: null,
+          mode: 'human',
+          botColor: null,
+          gameId: ++gameCounter,
+          ...derive(game),
+          soundCue: nextSound('start'),
+        });
         return true;
       } catch {
         return false;

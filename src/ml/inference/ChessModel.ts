@@ -32,53 +32,56 @@ export class ChessModel {
   }
 
   async load(url: string): Promise<void> {
+    // Prefer the GPU (WebGL via OffscreenCanvas in the worker); fall back to CPU.
+    try {
+      await tf.setBackend('webgl');
+    } catch {
+      // WebGL unavailable in this worker — stay on the default backend.
+    }
     await tf.ready();
     this.model = await tf.loadLayersModel(url);
     // Warm up the kernels so the first real predict isn't penalized.
-    tf.tidy(() => {
-      const out = this.model!.predict(tf.zeros([1, 8, 8, 19])) as tf.Tensor[];
-      out.forEach((t) => t.dataSync());
-    });
+    const warm = this.model.predict(tf.zeros([1, 8, 8, 19])) as tf.Tensor[];
+    await Promise.all(warm.map((t) => t.data()));
+    warm.forEach((t) => t.dispose());
   }
 
   predict(fen: string): Promise<Prediction> {
     return new Promise((resolve, reject) => {
       this.queue.push({ fen, resolve, reject });
-      if (!this.flushScheduled) {
-        this.flushScheduled = true;
-        queueMicrotask(() => {
-          this.flushScheduled = false;
-          this.flush();
-        });
-      }
+      this.schedule();
     });
   }
 
-  private flush(): void {
+  private schedule(): void {
+    if (this.flushScheduled) return;
+    this.flushScheduled = true;
+    queueMicrotask(() => {
+      this.flushScheduled = false;
+      void this.flush();
+    });
+  }
+
+  /** Async so GPU readback (tensor.data()) doesn't block the worker thread,
+   *  keeping it responsive to incoming messages between batches. */
+  private async flush(): Promise<void> {
     if (!this.model || this.queue.length === 0) return;
     const batch = this.queue.splice(0, this.maxBatch);
-    if (this.queue.length > 0) {
-      // More than one batch worth queued — schedule the remainder.
-      this.flushScheduled = true;
-      queueMicrotask(() => {
-        this.flushScheduled = false;
-        this.flush();
-      });
-    }
+    if (this.queue.length > 0) this.schedule();
 
     const n = batch.length;
     const data = new Float32Array(n * INPUT_SIZE);
     for (let i = 0; i < n; i++) data.set(encodeBoard(batch[i]!.fen), i * INPUT_SIZE);
 
+    const xs = tf.tensor4d(data, [n, 8, 8, 19]);
+    let policy: tf.Tensor | undefined;
+    let value: tf.Tensor | undefined;
     try {
-      const { policies, values } = tf.tidy(() => {
-        const xs = tf.tensor4d(data, [n, 8, 8, 19]);
-        const [policy, value] = this.model!.predict(xs) as tf.Tensor[];
-        return {
-          policies: policy!.dataSync() as Float32Array,
-          values: value!.dataSync() as Float32Array,
-        };
-      });
+      [policy, value] = this.model.predict(xs) as tf.Tensor[];
+      const [policies, values] = await Promise.all([
+        policy!.data() as Promise<Float32Array>,
+        value!.data() as Promise<Float32Array>,
+      ]);
       for (let i = 0; i < n; i++) {
         batch[i]!.resolve({
           policy: policies.slice(i * POLICY_SIZE, (i + 1) * POLICY_SIZE),
@@ -87,6 +90,10 @@ export class ChessModel {
       }
     } catch (e) {
       for (const b of batch) b.reject(e);
+    } finally {
+      xs.dispose();
+      policy?.dispose();
+      value?.dispose();
     }
   }
 

@@ -4,7 +4,7 @@ import { useSettings } from '@/store/settingsStore';
 import { useGame } from '@/store/gameStore';
 import { useBoard } from '@/store/boardStore';
 import { playCue, setSoundMuted } from '@/lib/sound';
-import type { InferenceClient } from '@/ml/inference';
+import type { Difficulty, EngineClient } from '@/ml/bot';
 import { Layout } from '@/ui/Layout';
 import { Toaster } from '@/ui/Toaster';
 
@@ -62,12 +62,10 @@ export default function App() {
   // integrates the bot into the UI properly).
   useEffect(() => {
     if (!import.meta.env.DEV) return;
-    let clientPromise: Promise<InferenceClient> | null = null;
+    let clientPromise: Promise<EngineClient> | null = null;
     const getClient = async () => {
       if (!clientPromise) {
-        clientPromise = import('@/ml/inference').then(
-          ({ InferenceClient }) => new InferenceClient(),
-        );
+        clientPromise = import('@/ml/bot').then(({ EngineClient }) => new EngineClient());
       }
       return clientPromise;
     };
@@ -75,6 +73,9 @@ export default function App() {
       (globalThis as Record<string, unknown>).chessbotML = {
         ready: async () => (await getClient()).whenReady(),
         predict: async (fen: string) => (await getClient()).predict(fen),
+        go: async (fen: string, difficulty: Difficulty = 'strong') =>
+          (await getClient()).go(fen, difficulty),
+        analyze: async (fen: string, sims = 200) => (await getClient()).analyze(fen, sims),
         rankMoves,
       };
     });

@@ -31,8 +31,12 @@ npm-debug.log*
 *.sln
 *.sw?
 
-# Per-epoch training checkpoints are regenerable; only model-best/ ships.
+# Training checkpoints / generations / candidates are regenerable; only
+# model-best/ + manifest.json ship.
 public/models/model-v*/
+public/models/model-gen*/
+public/models/model-candidate/
+public/models/model-rejected-*/
 
 # Editor / tooling local settings
 .claude/settings.local.json

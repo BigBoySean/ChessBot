@@ -6,6 +6,13 @@ export interface Arrow {
   to: Square;
 }
 
+export interface WeightedArrow {
+  from: Square;
+  to: Square;
+  /** 0..1, scales arrow thickness (e.g. visit share). */
+  weight: number;
+}
+
 export interface PendingPromotion {
   from: Square;
   to: Square;
@@ -23,6 +30,8 @@ interface BoardStore {
   highlights: Square[];
   /** A pending promotion awaiting the user's piece choice. */
   promotion: PendingPromotion | null;
+  /** Engine analysis arrows (MCTS top moves), thickness scaled by weight. */
+  analysisArrows: WeightedArrow[];
 
   select: (square: Square, targets: Square[]) => void;
   clearSelection: () => void;
@@ -30,6 +39,7 @@ interface BoardStore {
   toggleHighlight: (square: Square) => void;
   clearAnnotations: () => void;
   setPromotion: (p: PendingPromotion | null) => void;
+  setAnalysisArrows: (arrows: WeightedArrow[]) => void;
   reset: () => void;
 }
 
@@ -39,6 +49,7 @@ export const useBoard = create<BoardStore>()((set) => ({
   arrows: [],
   highlights: [],
   promotion: null,
+  analysisArrows: [],
 
   select: (square, targets) => set({ selected: square, legalTargets: targets }),
   clearSelection: () => set({ selected: null, legalTargets: [] }),
@@ -60,8 +71,16 @@ export const useBoard = create<BoardStore>()((set) => ({
         : [...s.highlights, square],
     })),
 
-  clearAnnotations: () => set({ arrows: [], highlights: [] }),
+  clearAnnotations: () => set({ arrows: [], highlights: [], analysisArrows: [] }),
   setPromotion: (p) => set({ promotion: p }),
+  setAnalysisArrows: (analysisArrows) => set({ analysisArrows }),
   reset: () =>
-    set({ selected: null, legalTargets: [], arrows: [], highlights: [], promotion: null }),
+    set({
+      selected: null,
+      legalTargets: [],
+      arrows: [],
+      highlights: [],
+      promotion: null,
+      analysisArrows: [],
+    }),
 }));

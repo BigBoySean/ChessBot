@@ -174,6 +174,117 @@ seconds). Validation computes CE/MSE/top-1 from a single forward pass.
   `dist-scripts/` (with a `{"type":"commonjs"}` marker, since the package is ESM) and
   run with plain Node — no extra TS-runner dependency.
 
+## Phase 3 — PUCT MCTS + playable bot
+
+### Search
+
+AlphaZero-style PUCT MCTS in `src/ml/mcts` (pure, no React). Selection
+`argmax(Q + c_puct·P·sqrt(N_parent)/(1+N_child))`, c_puct 1.5. **Batched** leaf
+collection with **virtual loss** so up to `batchSize` (16) distinct leaves are
+gathered per round and evaluated in one NN call (the `ChessModel` queue coalesces
+the per-leaf `evaluate()` promises). Negamax backup (each node stores Q from the
+mover's perspective; selection uses it directly). Terminal nodes use game-rule
+values (mate = −1, draw = 0). **Tree reuse**: `search()` reroots onto a matching
+descendant (≤2 plies) so the subtree's visits carry over between moves.
+
+The evaluator is injected, so the mocked-NN unit tests (`mcts.test.ts`) verify
+search correctness independently of model quality: 5 mate-in-1 @100 sims, 5
+mate-in-2 @400 sims, plus tree reuse / stalemate / checkmate / stop-signal. These
+are the **gating** mate tests. `scripts/mate-test.ts` runs the **real** model and
+_documents strength_ (see below).
+
+### Worker + difficulty
+
+MCTS runs inside the inference Web Worker alongside the NN (`go`/`analyze`/`stop`/
+`reset` messages, progress events). Difficulties (`src/ml/bot/difficulty.ts`):
+Beginner 50/τ1.0, Casual 200/τ0.5, Strong 600/τ0, Maximum 1500/τ0. Dirichlet noise
+is **not** added in user play (Phase 4 self-play only). `ChessModel.predict` uses
+async `tensor.data()` and the search yields to the event loop each batch, so `stop`
+is processed promptly.
+
+### Per-move time cap (hardware reality)
+
+On this CPU-only machine each NN eval is ~27 ms, so 600 sims ≈ 16 s and 1500 ≈ 40 s
+— the spec's 5 s target assumes a mid-range laptop / GPU. With the user's approval we
+added `MOVE_TIME_CAP_MS` (6 s): search stops at the sim count **or** the time cap,
+whichever comes first. On GPU/fast hardware it stays sim-bound (full strength); here
+Strong returns in ~6 s (≈250 sims). WebGL is unavailable in the Firefox worker, so it
+runs on the CPU backend.
+
+### Bundle / lazy load
+
+tfjs and the worker are a separate chunk (`inference.worker`, ~1.6 MB) fetched only
+when the first bot game starts (`new Worker()` in `EngineClient`, created lazily via
+`getEngine()`). The **initial bundle stays ~88 KB gzip** — the main thread imports
+only types from the ML modules.
+
+### Measured real-model strength (reduced 3000-game model)
+
+mate-in-1 5/5; mate-in-2 ~32% even on real tactical positions at 400 sims; weak on
+bare K+Q endgames (never seen in human games → overconfident wrong priors). This is
+expected for a 1.5M-param net from a reduced supervised run; a longer training run
+(the pipeline supports the full 500k cap) would raise this. Search correctness is
+proven separately by the mocked-NN suite.
+
+### UI
+
+New-game modal (vs Human / vs Bot, difficulty, color, persisted). `BotController`
+(headless) drives bot moves and a value-head eval bar. Thinking indicator (sims +
+current best), hint button (analyze 200 sims → top 3), MCTS arrows (thickness ∝
+visits, toggleable), and a resignation _offer_ (never auto-resign) when the engine
+value stays ≥ 0.95 for the user's opponent over 3 moves.
+
+## Phase 4 — self-play RL + personalization (local-first, sync-ready)
+
+### Persistence layer (`src/persistence/`)
+
+Local-first, designed so adding cloud sync later is "write a backend", not a rewrite.
+
+- Every record is plain JSON with `id`, `updatedAt`, `schemaVersion`, `deviceId`.
+- `Repository<T>` (get/list/upsert/delete/watch) → `BaseRepository` stamps meta on
+  write, migrates on read, returns **immutable snapshots** (clones), emits change events.
+- `StorageBackend` abstraction: `indexed-db.ts` is the _only_ file touching IndexedDB
+  (via `idb`); `memory.ts` is the test/SSR backend. A cloud backend implements the same
+  interface.
+- Device boundary (full table in `sync-contract.md`): game history + UI settings are
+  **device-local** (UI settings stay in the reactive zustand/localStorage store —
+  routing them through async IndexedDB would lose instant updates); player model,
+  position memory, and bot-brain settings are the **bot brain** that would sync.
+- Schema-migration plumbing exists from v1 (per-store `SCHEMA_VERSION` vs IndexedDB
+  `DB_VERSION` for store structure). The worker can't read localStorage, so the main
+  thread injects `deviceId` via `setDeviceId()`.
+
+### Self-play infrastructure (`scripts/`)
+
+- `self-play.ts`: MCTS self-play with **Dirichlet noise** at root (α=0.3, ε=0.25) and the
+  τ=1→0 temperature schedule; records the MCTS **visit distribution** (not just the played
+  move) as the policy target.
+- Self-play record reuses the Phase 2 board encoding (bytes 0..66, so `recordToPlanes`
+  works) then stores value + a top-24 visit distribution; fixed 141 bytes for random
+  access in the replay buffer.
+- `replay-buffer.ts`: sliding window over the newest self-play positions.
+- `rl-train.ts`: trains the current model on the buffer (lr 1e-4, soft policy target);
+  saves `model-candidate`.
+- `evaluate.ts`: candidate vs best (alternating colors, no noise); promotes only at ≥55%
+  of **decisive** games (`shouldPromote`, unit-tested), else archives the candidate.
+  Updates `public/models/manifest.json` on promotion.
+- `train-loop.ts`: self-play → train → evaluate, logs to `data/training-log.jsonl`,
+  handles SIGINT. Every script has `--smoke`.
+
+### Model manifest & distribution
+
+`public/models/manifest.json` declares `current` (the dir the app loads) + a `generation`
+counter. The worker fetches the manifest and never hardcodes a version. Only `model-best/`
+
+- `manifest.json` are committed; `model-v*` / `model-candidate` / `model-rejected-*` are
+  gitignored (regenerable). The full smoke pipeline runs end-to-end in ~2 min.
+
+### Hardware reality
+
+A _full_ real cycle (50 self-play @200 sims → 1000 steps → 40 eval @200 sims) is ~6h on
+this CPU (the spec's <2h assumes faster hardware). Real training is deferred to an
+overnight run after Phase 4 is built and committed (a stable rollback point first).
+
 ## Environment
 
 Node is installed per-user under `~/.local` (no root on this machine) and exposed

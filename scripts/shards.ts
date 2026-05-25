@@ -34,14 +34,15 @@ export class ShardWriter {
     private readonly dir: string,
     private readonly prefix: string,
     private readonly recordsPerShard: number,
+    private readonly recordSize: number = RECORD_SIZE,
   ) {
     fs.mkdirSync(dir, { recursive: true });
-    this.buf = new Uint8Array(recordsPerShard * RECORD_SIZE);
+    this.buf = new Uint8Array(recordsPerShard * recordSize);
   }
 
   /** The buffer + offset for the next record to write. */
   nextSlot(): { buf: Uint8Array; offset: number } {
-    return { buf: this.buf, offset: this.filled * RECORD_SIZE };
+    return { buf: this.buf, offset: this.filled * this.recordSize };
   }
 
   /** Mark the slot from nextSlot() as written; flushes a shard when full. */
@@ -54,7 +55,10 @@ export class ShardWriter {
   private flush(): void {
     if (this.filled === 0) return;
     const file = `${this.prefix}-${String(this.shardIndex).padStart(4, '0')}.bin`;
-    fs.writeFileSync(path.join(this.dir, file), this.buf.subarray(0, this.filled * RECORD_SIZE));
+    fs.writeFileSync(
+      path.join(this.dir, file),
+      this.buf.subarray(0, this.filled * this.recordSize),
+    );
     this.shards.push({ file, count: this.filled });
     this.shardIndex += 1;
     this.filled = 0;

@@ -18,6 +18,12 @@
     "sourceMap": false,
     "declaration": false
   },
-  "include": ["scripts/**/*.ts", "src/ml/encoding/**/*.ts", "src/ml/model/**/*.ts"],
+  "include": [
+    "scripts/**/*.ts",
+    "src/ml/encoding/**/*.ts",
+    "src/ml/model/**/*.ts",
+    "src/ml/mcts/**/*.ts",
+    "src/ml/bot/evalGate.ts"
+  ],
   "exclude": ["**/*.test.ts"]
 }

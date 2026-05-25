@@ -58,6 +58,7 @@ export function Board() {
   const selected = useBoard((s) => s.selected);
   const legalTargets = useBoard((s) => s.legalTargets);
   const arrows = useBoard((s) => s.arrows);
+  const analysisArrows = useBoard((s) => s.analysisArrows);
   const highlights = useBoard((s) => s.highlights);
   const select = useBoard((s) => s.select);
   const clearSelection = useBoard((s) => s.clearSelection);
@@ -436,6 +437,18 @@ export function Board() {
 
         {/* Arrows render above the pieces. */}
         <svg className="board-arrows" viewBox="0 0 8 8" preserveAspectRatio="xMidYMid meet">
+          {/* Engine analysis arrows (thickness scaled by visit share). */}
+          {analysisArrows.map((a) => {
+            const g = arrowGeometry(a.from, a.to, orientation);
+            const w = 0.07 + a.weight * 0.16;
+            return (
+              <g key={`an-${a.from}-${a.to}`} className="ov-analysis">
+                <line x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} strokeWidth={w} />
+                <polygon points={g.head} opacity={0.35 + a.weight * 0.55} />
+              </g>
+            );
+          })}
+          {/* Right-click user arrows. */}
           {arrows.map((a) => {
             const g = arrowGeometry(a.from, a.to, orientation);
             return (

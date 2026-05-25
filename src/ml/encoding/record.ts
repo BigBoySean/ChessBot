@@ -23,13 +23,10 @@ export interface TrainingRecord {
   value: number;
 }
 
-export function writeRecord(
-  out: Uint8Array,
-  offset: number,
-  pos: EncPosition,
-  moveIndex: number,
-  value: number,
-): void {
+/** Write the shared board+metadata bytes (0..66): board, castling/stm, ep, halfmove.
+ *  Shared by the supervised record and the self-play record so `recordToPlanes`
+ *  (which reads bytes 0..66) works on both. */
+export function writeBoardMeta(out: Uint8Array, offset: number, pos: EncPosition): void {
   out.set(pos.board, offset);
   let meta = pos.whiteToMove ? 1 : 0;
   if (pos.castling.K) meta |= 2;
@@ -39,6 +36,16 @@ export function writeRecord(
   out[offset + 64] = meta;
   out[offset + 65] = pos.epSquare >= 0 ? pos.epSquare : 255;
   out[offset + 66] = Math.min(pos.halfmove, 255);
+}
+
+export function writeRecord(
+  out: Uint8Array,
+  offset: number,
+  pos: EncPosition,
+  moveIndex: number,
+  value: number,
+): void {
+  writeBoardMeta(out, offset, pos);
   out[offset + 67] = moveIndex & 0xff;
   out[offset + 68] = (moveIndex >> 8) & 0xff;
   out[offset + 69] = value + 1;

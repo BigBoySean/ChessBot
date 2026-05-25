@@ -2,6 +2,10 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { DEFAULT_PIECE_SET_ID, DEFAULT_THEME_ID } from '@/themes';
 import type { PieceSetId, ThemeId } from '@/themes';
+import type { Difficulty } from '@/ml/bot/difficulty';
+import type { GameMode } from '@/store/gameStore';
+
+export type ColorChoice = 'white' | 'black' | 'random';
 
 interface SettingsState {
   themeId: ThemeId;
@@ -12,6 +16,15 @@ interface SettingsState {
   showLegalMoves: boolean;
   /** Animate pieces when moving. */
   animations: boolean;
+  /** Eval bar beside the board. */
+  showEvalBar: boolean;
+  /** MCTS top-move arrows during bot play. */
+  showBotArrows: boolean;
+
+  /** Last new-game choices, restored in the modal. */
+  lastMode: GameMode;
+  lastDifficulty: Difficulty;
+  lastColorChoice: ColorChoice;
 
   setTheme: (id: ThemeId) => void;
   setPieceSet: (id: PieceSetId) => void;
@@ -19,6 +32,13 @@ interface SettingsState {
   toggleSound: () => void;
   toggleLegalMoves: () => void;
   toggleAnimations: () => void;
+  toggleEvalBar: () => void;
+  toggleBotArrows: () => void;
+  rememberGameSetup: (s: {
+    mode: GameMode;
+    difficulty: Difficulty;
+    colorChoice: ColorChoice;
+  }) => void;
 }
 
 export const useSettings = create<SettingsState>()(
@@ -30,6 +50,12 @@ export const useSettings = create<SettingsState>()(
       soundEnabled: true,
       showLegalMoves: true,
       animations: true,
+      showEvalBar: true,
+      showBotArrows: false,
+
+      lastMode: 'human',
+      lastDifficulty: 'casual',
+      lastColorChoice: 'white',
 
       setTheme: (id) => set({ themeId: id }),
       setPieceSet: (id) => set({ pieceSetId: id }),
@@ -37,7 +63,11 @@ export const useSettings = create<SettingsState>()(
       toggleSound: () => set((s) => ({ soundEnabled: !s.soundEnabled })),
       toggleLegalMoves: () => set((s) => ({ showLegalMoves: !s.showLegalMoves })),
       toggleAnimations: () => set((s) => ({ animations: !s.animations })),
+      toggleEvalBar: () => set((s) => ({ showEvalBar: !s.showEvalBar })),
+      toggleBotArrows: () => set((s) => ({ showBotArrows: !s.showBotArrows })),
+      rememberGameSetup: ({ mode, difficulty, colorChoice }) =>
+        set({ lastMode: mode, lastDifficulty: difficulty, lastColorChoice: colorChoice }),
     }),
-    { name: 'chessbot-settings', version: 1 },
+    { name: 'chessbot-settings', version: 2 },
   ),
 );

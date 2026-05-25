@@ -18,9 +18,18 @@ export { encodeMove, decodeMove } from './moves';
 export {
   RECORD_SIZE,
   writeRecord,
+  writeBoardMeta,
   readRecord,
   recordToPlanes,
   recordMoveIndex,
   recordValue,
   type TrainingRecord,
 } from './record';
+export {
+  SP_MAX_DIST,
+  SP_RECORD_SIZE,
+  writeSelfPlayRecord,
+  readSelfPlayValue,
+  readSelfPlayDist,
+  type DistEntry,
+} from './selfplayRecord';
